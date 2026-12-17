@@ -42,7 +42,10 @@ def create_provider(
     Build a provider by platform name.
 
     Keys come from ``api_key`` or the platform's usual environment variable
-    (OPENAI_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY, VIABLE_API_KEY, ...).
+    (OPENAI_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY, VIABLE_API_KEY, ...). The server
+    address comes from ``base_url``, else ``<NAME>_BASE_URL`` (OLLAMA_BASE_URL,
+    VLLM_BASE_URL, OPENAI_BASE_URL, ANTHROPIC_BASE_URL, ...), else the platform default,
+    so a container or batch job can point at another machine without code changes.
 
     Examples:
         create_provider("openai")
@@ -51,6 +54,8 @@ def create_provider(
     """
     key = name.lower()
     key = _ALIASES.get(key, key)
+    env_prefix = {"claude": "ANTHROPIC", "gemini": "GEMINI"}.get(key, key.upper())
+    base_url = base_url or os.getenv(f"{env_prefix}_BASE_URL")
     if key == "claude":
         return ClaudeProvider(api_key=api_key, **({"base_url": base_url} if base_url else {}), **kwargs)
     if key == "gemini":
@@ -61,7 +66,8 @@ def create_provider(
             "or OpenAIProvider(base_url=...) for any other OpenAI-compatible server."
         )
     default_url, env_var = OPENAI_COMPATIBLE[key]
-    api_key = api_key or (os.getenv(env_var) if env_var else None)
+    # Local servers need no key, but take one if set (e.g. vLLM started with --api-key).
+    api_key = api_key or os.getenv(env_var or f"{env_prefix}_API_KEY")
     if env_var and not api_key:
         raise ValueError(f"No API key for {key}: pass api_key=... or set {env_var}")
     return OpenAIProvider(api_key=api_key, base_url=base_url or default_url, name=key, **kwargs)

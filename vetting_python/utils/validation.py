@@ -6,10 +6,10 @@ messages, and other framework components.
 """
 
 import re
-from typing import List, Dict, Any, Optional, Union
+from typing import List, Dict, Any
 from ..core.models import (
     VettingConfig, ChatMessage, ModelConfig, ContextItem, 
-    StopReason, Usage
+    Usage
 )
 
 

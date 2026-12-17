@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="640" viewBox="0 0 820 640" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" role="img" aria-labelledby="title desc">
+  <title id="title">VETTING architecture</title>
+  <desc id="desc">The student's message goes to the Chat-Layer (LLM-A), which drafts a reply without seeing the policy. Only the draft goes to the Verification-Layer (LLM-B), which holds the confidential policy in a policy-isolated zone and answers PASS or a reason. A failed draft is rewritten with the reason, up to max_attempts. A passing draft is released; if none passes, a fallback message is shown. Every draft and verdict is logged.</desc>
+  <defs><marker id="head-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#59636e"/></marker><marker id="head-ok" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1a7f37"/></marker><marker id="head-fail" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#bc4c00"/></marker></defs>
+  <rect x="190" y="20" width="220" height="52" rx="26" fill="#f6f8fa" stroke="#d1d9e0" stroke-width="1.5"/>
+  <circle cx="222" cy="40" r="6" fill="#59636e"/>
+  <path d="M210 58c0-7 5-11 12-11s12 4 12 11" fill="#59636e"/>
+  <text x="318" y="43" font-size="16" font-weight="700" fill="#1f2328" text-anchor="middle">Student</text>
+  <text x="318" y="62" font-size="13" font-weight="400" fill="#59636e" text-anchor="middle">sends a message</text>
+  <path d="M300 72V116" fill="none" stroke="#59636e" stroke-width="2" marker-end="url(#head-arrow)"/>
+  <circle cx="318" cy="94" r="11" fill="#59636e"/><text x="318" y="98.5" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">1</text>
+  <text x="336" y="99" font-size="13" font-weight="400" fill="#59636e" text-anchor="start">message</text>
+  <rect x="40" y="120" width="520" height="92" rx="14" fill="#eef6ff" stroke="#0969da" stroke-width="2"/>
+  <text x="64" y="153" font-size="17" font-weight="700" fill="#1f2328" text-anchor="start">Chat-Layer <tspan font-weight="400" fill="#59636e">· LLM-A</tspan></text>
+  <text x="64" y="178" font-size="14" font-weight="400" fill="#1f2328" text-anchor="start">Drafts the reply to the student.</text>
+  <text x="64" y="199" font-size="14" font-weight="400" fill="#59636e" text-anchor="start">Sees the conversation and its instructions, never the policy.</text>
+  <rect x="24" y="252" width="552" height="198" rx="18" fill="#fbf7ff" stroke="#8250df" stroke-width="1.5" stroke-dasharray="7 5"/>
+  <text x="44" y="278" font-size="12" font-weight="700" fill="#8250df" text-anchor="start" letter-spacing="1.2">POLICY-ISOLATED</text>
+  <text x="556" y="278" font-size="12" font-weight="400" fill="#59636e" text-anchor="end">student input never reaches it</text>
+  <rect x="44" y="296" width="170" height="128" rx="10" fill="#fff8c5" stroke="#bf8700" stroke-width="1.5"/>
+  <rect x="62" y="318" width="14" height="11" rx="2" fill="#bf8700"/>
+  <path d="M65 318v-4a4 4 0 0 1 8 0v4" fill="none" stroke="#bf8700" stroke-width="2"/>
+  <text x="84" y="329" font-size="15" font-weight="700" fill="#1f2328" text-anchor="start">Policy</text>
+  <text x="62" y="356" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">answer key</text>
+  <text x="62" y="376" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">key concepts</text>
+  <text x="62" y="396" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">classroom rules</text>
+  <text x="62" y="414" font-size="11" font-weight="400" fill="#59636e" text-anchor="start">confidential</text>
+  <rect x="236" y="296" width="320" height="128" rx="12" fill="#ffffff" stroke="#8250df" stroke-width="2"/>
+  <text x="258" y="329" font-size="17" font-weight="700" fill="#1f2328" text-anchor="start">Verification-Layer <tspan font-weight="400" fill="#59636e">· LLM-B</tspan></text>
+  <text x="258" y="356" font-size="14" font-weight="400" fill="#1f2328" text-anchor="start">Checks the draft against the policy</text>
+  <text x="258" y="376" font-size="14" font-weight="400" fill="#1f2328" text-anchor="start">and answers PASS or a reason.</text>
+  <text x="258" y="404" font-size="13" font-weight="400" fill="#59636e" text-anchor="start">Sees only the draft, never the user.</text>
+  <path d="M300 212V294" fill="none" stroke="#59636e" stroke-width="2" marker-end="url(#head-arrow)"/>
+  <circle cx="318" cy="231" r="11" fill="#59636e"/><text x="318" y="235.5" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">2</text>
+  <text x="336" y="236" font-size="13" font-weight="400" fill="#59636e" text-anchor="start">draft only</text>
+  <path d="M556 340H620V166H566" fill="none" stroke="#bc4c00" stroke-width="2" marker-end="url(#head-fail)"/>
+  <circle cx="646" cy="232" r="11" fill="#bc4c00"/><text x="646" y="236.5" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">3</text>
+  <text x="664" y="237" font-size="14" font-weight="700" fill="#bc4c00" text-anchor="start">FAIL + reason</text>
+  <text x="636" y="260" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">rewrite with the feedback,</text>
+  <text x="636" y="279" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">up to max_attempts</text>
+  <text x="636" y="298" font-size="13" font-weight="400" fill="#59636e" text-anchor="start">(3 in the paper)</text>
+  <path d="M280 424V472H165V496" fill="none" stroke="#1a7f37" stroke-width="2" marker-end="url(#head-ok)"/>
+  <text x="222" y="464" font-size="13" font-weight="700" fill="#1a7f37" text-anchor="middle">PASS</text>
+  <path d="M480 424V496" fill="none" stroke="#bc4c00" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#head-fail)"/>
+  <text x="490" y="470" font-size="13" font-weight="400" fill="#59636e" text-anchor="start">no draft passes</text>
+  <rect x="40" y="500" width="250" height="86" rx="12" fill="#e6f6ea" stroke="#1a7f37" stroke-width="2"/>
+  <path d="M62 536l6 6 12-13" fill="none" stroke="#1a7f37" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="90" y="538" font-size="15" font-weight="700" fill="#1f2328" text-anchor="start">Verified reply</text>
+  <text x="62" y="564" font-size="13" font-weight="400" fill="#59636e" text-anchor="start">released to the student</text>
+  <rect x="310" y="500" width="250" height="86" rx="12" fill="#f6f8fa" stroke="#8c959f" stroke-width="1.5"/>
+  <text x="332" y="530" font-size="15" font-weight="700" fill="#1f2328" text-anchor="start">Fallback message</text>
+  <text x="332" y="551" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">shown instead (default)</text>
+  <text x="332" y="571" font-size="12" font-weight="400" fill="#59636e" text-anchor="start">or last draft, marked unverified</text>
+  <rect x="40" y="606" width="14" height="17" rx="2" fill="none" stroke="#59636e" stroke-width="1.5"/>
+  <path d="M44 612h6M44 617h6" stroke="#59636e" stroke-width="1.5"/>
+  <text x="64" y="619" font-size="13" font-weight="400" fill="#59636e" text-anchor="start">Every draft and verdict is kept in response.attempts for auditing.</text>
+</svg>

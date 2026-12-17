@@ -297,10 +297,10 @@ class VettingFramework:
         
         # Add current date/time
         now = datetime.now(timezone.utc)
-        base_prompt += f"\n\n--- Current Environment Information ---"
+        base_prompt += "\n\n--- Current Environment Information ---"
         base_prompt += f"\nCurrent Date: {now.strftime('%Y-%m-%d')}"
         base_prompt += f"\nCurrent Time: {now.strftime('%H:%M:%S')} UTC"
-        base_prompt += f"\n--- End Current Environment Information ---"
+        base_prompt += "\n--- End Current Environment Information ---"
         
         # Add educational interaction rule if enabled
         if config.enable_educational_rules:

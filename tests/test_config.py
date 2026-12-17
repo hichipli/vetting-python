@@ -6,11 +6,9 @@ import os
 import tempfile
 import json
 from unittest.mock import patch
-import pytest
 
 from vetting_python.config.settings import VettingSettings, ProviderConfig
 from vetting_python.config.builder import VettingConfigBuilder, quick_chat_config, quick_vetting_config
-from vetting_python.core.models import ModelConfig
 
 
 class TestProviderConfig:

@@ -5,7 +5,6 @@ Pytest configuration and shared fixtures for VETTING framework tests.
 import pytest
 import os
 from unittest.mock import Mock, patch
-from typing import Dict, Any
 
 from vetting_python.core.models import (
     ChatMessage, ModelConfig, VettingConfig, Usage, 

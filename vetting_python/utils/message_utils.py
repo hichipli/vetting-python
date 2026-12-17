@@ -5,7 +5,7 @@ This module provides utility functions for working with chat messages,
 including formatting, conversion, and manipulation.
 """
 
-from typing import List, Dict, Any, Optional, Union
+from typing import List, Dict, Any, Optional
 from ..core.models import ChatMessage
 
 

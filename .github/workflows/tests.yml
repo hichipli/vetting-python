@@ -7,11 +7,15 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.9", "3.12", "3.x"]
+        include:
+          # Python 3.9 (the minimum supported) is not built for newer Ubuntu images.
+          - { python-version: "3.9", os: ubuntu-24.04 }
+          - { python-version: "3.12", os: ubuntu-latest }
+          - { python-version: "3.x", os: ubuntu-latest }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

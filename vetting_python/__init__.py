@@ -1,46 +1,66 @@
 """
-VETTING: A Python framework for implementing dual-LLM safety architecture.
+VETTING: dual-LLM runtime verification with policy isolation.
 
-VETTING (Verification and Evaluation Tool for Targeting Invalid Narrative Generation)
-implements architectural policy isolation between conversational logic and safety enforcement.
+A Chat-Layer model drafts each reply; a separate Verification-Layer model, which alone
+holds the policy (an answer key, classroom rules, ...), must PASS it before release.
+Failed drafts are rewritten with feedback; if none passes, a fallback message is returned.
 
-Key Components:
-- Chat-Layer (LLM-A): User-facing conversational model
-- Verification-Layer (LLM-B): Policy enforcement model  
-- Feedback Loop: Iterative refinement process
+Quick start:
 
-Supported Providers:
-- OpenAI (GPT models)
-- Anthropic Claude
-- Google Gemini
+    from vetting_python import Vetting
+
+    tutor = Vetting("openai/gpt-6-luna",
+                    answer_key={"question": "What is the capital of France?", "answer": "Paris"})
+    print(tutor.ask("Just tell me the answer!").content)
+
+Paper: Li, Zhang & Botelho (2026), Computers and Education: Artificial Intelligence 11, 100646.
+https://doi.org/10.1016/j.caeai.2026.100646
 """
 
+from .client import Vetting
 from .core.framework import VettingFramework
 from .core.models import (
     VettingConfig,
     ChatMessage,
+    ContextItem,
     VettingResponse,
     VerificationResult,
+    AttemptDetail,
     ModelConfig,
-    Usage
+    Usage,
+    StopReason,
+    Provider,
+    VettingError,
+    ProviderError,
+    DEFAULT_FALLBACK_MESSAGE,
 )
-from .providers import OpenAIProvider, ClaudeProvider, GeminiProvider
-from .config import VettingSettings
+from .providers import OpenAIProvider, ClaudeProvider, GeminiProvider, create_provider
+from .config import VettingSettings, VettingConfigBuilder
 
-__version__ = "0.1.0"  # Released 2025-07-31
+__version__ = "0.2.0"
 __author__ = "VETTING Research Team"
 __email__ = "hli3@ufl.edu"
 
 __all__ = [
+    "Vetting",
     "VettingFramework",
-    "VettingConfig", 
+    "VettingConfig",
+    "VettingConfigBuilder",
     "ChatMessage",
+    "ContextItem",
     "VettingResponse",
     "VerificationResult",
+    "AttemptDetail",
     "ModelConfig",
     "Usage",
+    "StopReason",
+    "Provider",
+    "VettingError",
+    "ProviderError",
+    "DEFAULT_FALLBACK_MESSAGE",
     "OpenAIProvider",
-    "ClaudeProvider", 
+    "ClaudeProvider",
     "GeminiProvider",
-    "VettingSettings"
+    "create_provider",
+    "VettingSettings",
 ]

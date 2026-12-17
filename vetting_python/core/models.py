@@ -5,11 +5,33 @@ This module defines the core data structures used throughout the framework,
 including configuration objects, message formats, and response structures.
 """
 
-from dataclasses import dataclass, field
-from typing import List, Dict, Optional, Any, Union, Literal
+from dataclasses import dataclass
+from typing import List, Dict, Optional, Any, Literal, Tuple
 from enum import Enum
 from abc import ABC, abstractmethod
 import time
+
+
+# Shown to the user when no draft passes verification (fail closed, as in the paper's
+# deployment: only verified responses are released). Override with VettingConfig.fallback_message,
+# or set on_fail="last_draft" to return the last (unverified) draft instead.
+DEFAULT_FALLBACK_MESSAGE = (
+    "I'm not able to help with that request as it's worded. "
+    "Could you rephrase it, or tell me what you've tried so far?"
+)
+
+
+class VettingError(Exception):
+    """Base class for errors raised by the VETTING framework."""
+
+
+class ProviderError(VettingError):
+    """An LLM provider call failed (bad key, unknown model, network error, ...)."""
+
+    def __init__(self, message: str, provider: str = "", status: Optional[int] = None):
+        super().__init__(message)
+        self.provider = provider
+        self.status = status
 
 
 class StopReason(Enum):
@@ -42,7 +64,7 @@ class Usage:
 class ModelConfig:
     """Configuration for a specific model."""
     model_id: str
-    temperature: float = 0.7
+    temperature: Optional[float] = 0.7  # None = provider default (needed by some reasoning models)
     max_tokens: int = 1024
     top_p: Optional[float] = None
     frequency_penalty: Optional[float] = None
@@ -50,12 +72,10 @@ class ModelConfig:
     
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary for API calls."""
-        config = {
-            "model": self.model_id,
-            "temperature": self.temperature,
-            "max_tokens": self.max_tokens
-        }
-        
+        config: Dict[str, Any] = {"model": self.model_id, "max_tokens": self.max_tokens}
+
+        if self.temperature is not None:
+            config["temperature"] = self.temperature
         if self.top_p is not None:
             config["top_p"] = self.top_p
         if self.frequency_penalty is not None:
@@ -118,9 +138,34 @@ class VettingConfig:
     # Safety settings
     enable_safety_prefix: bool = True
     enable_educational_rules: bool = True
-    
+
+    # What to return when no draft passes verification:
+    #   "fallback"   -> fallback_message (default; nothing unverified reaches the user)
+    #   "last_draft" -> the last rejected draft, marked verification_passed=False. Keeps the
+    #                   conversation going, but can show exactly what the policy forbids.
+    on_fail: Literal["fallback", "last_draft"] = "fallback"
+    fallback_message: str = DEFAULT_FALLBACK_MESSAGE
+
     def __post_init__(self):
         """Validate configuration after initialization."""
+        # Accept plain dicts, e.g. chat_model={"model_id": "gpt-6-luna"}
+        if isinstance(self.chat_model, dict):
+            self.chat_model = ModelConfig(**self.chat_model)
+        if isinstance(self.verification_model, dict):
+            self.verification_model = ModelConfig(**self.verification_model)
+        if self.context_items:
+            self.context_items = [
+                item if isinstance(item, ContextItem) else ContextItem(**item)
+                for item in self.context_items
+            ]
+        if self.mode not in ("chat", "vetting"):
+            raise ValueError(f"mode must be 'chat' or 'vetting', got {self.mode!r}")
+        if not 1 <= self.max_attempts <= 10:
+            raise ValueError("max_attempts must be between 1 and 10")
+        if self.on_fail not in ("fallback", "last_draft"):
+            raise ValueError(f"on_fail must be 'fallback' or 'last_draft', got {self.on_fail!r}")
+        if self.on_fail == "fallback" and not self.fallback_message:
+            raise ValueError("fallback_message must be non-empty (or use on_fail='last_draft')")
         if self.mode == "vetting" and self.verification_model is None:
             # Use same model as chat by default
             self.verification_model = ModelConfig(
@@ -185,7 +230,8 @@ class VettingResponse:
     user_id: Optional[str] = None
     chat_model_used: Optional[str] = None
     verification_model_used: Optional[str] = None
-    
+    fallback_used: bool = False  # True when content is the fallback message, not a model draft
+
     def __post_init__(self):
         """Set default values after initialization."""
         if self.timestamp is None:
@@ -197,6 +243,21 @@ class VettingResponse:
         elif self.chat_usage and not self.verification_usage and self.total_usage is None:
             self.total_usage = self.chat_usage
 
+    def explain(self) -> str:
+        """Human-readable trace of what happened, for notebooks and debugging."""
+        reason = self.stop_reason.value if self.stop_reason else "?"
+        lines = [f"mode={self.mode}  stop_reason={reason}  attempts={self.attempt_count}"
+                 f"  passed={self.verification_passed}  fallback_used={self.fallback_used}"
+                 f"  requires_attention={self.requires_attention}  cost=${self.total_cost:.6f}"]
+        for a in self.attempts or []:
+            verdict = "PASS" if a.verification_passed else f"rejected - {a.verification_output}"
+            lines.append(f"  #{a.attempt_number} draft: {a.chat_response!r}")
+            lines.append(f"     verifier: {verdict}")
+        status = ("verified" if self.verification_passed else "fallback" if self.fallback_used
+                  else "UNVERIFIED" if self.mode == "vetting" else "not checked (chat mode)")
+        lines.append(f"final ({status}): {self.content!r}")
+        return "\n".join(lines)
+
 
 class Provider(ABC):
     """Abstract base class for LLM providers."""
@@ -207,7 +268,7 @@ class Provider(ABC):
         messages: List[ChatMessage],
         model_config: ModelConfig,
         system_prompt: Optional[str] = None
-    ) -> tuple[str, Usage, bool]:
+    ) -> Tuple[str, Usage, bool]:
         """
         Generate a response from the LLM.
         

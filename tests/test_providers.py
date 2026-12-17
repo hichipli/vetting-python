@@ -1,302 +1,186 @@
 """
-Tests for provider implementations.
-
-Note: These tests focus on provider setup, configuration, and utility methods.
-They do not make actual API calls to avoid requiring API keys in tests.
+Provider tests against a local HTTP server (no real API calls).
 """
 
 import pytest
-from unittest.mock import Mock, patch
+from aiohttp import web
+from aiohttp.test_utils import TestServer
 
-from vetting_python.providers import OpenAIProvider, ClaudeProvider, GeminiProvider
-from vetting_python.core.models import ModelConfig, Usage
-
-
-class TestOpenAIProvider:
-    """Test the OpenAIProvider class."""
-    
-    def test_openai_provider_initialization(self):
-        """Test OpenAI provider initialization."""
-        provider = OpenAIProvider(
-            api_key="sk-test123",
-            base_url="https://api.openai.com/v1",
-            max_retries=3,
-            timeout=60
-        )
-        
-        assert provider.api_key == "sk-test123"
-        assert provider.base_url == "https://api.openai.com/v1"
-        assert provider.max_retries == 3
-        assert provider.timeout == 60
-        assert "Authorization" in provider.headers
-        assert provider.headers["Authorization"] == "Bearer sk-test123"
-    
-    def test_openai_provider_with_organization(self):
-        """Test OpenAI provider with organization ID."""
-        provider = OpenAIProvider(
-            api_key="sk-test123",
-            organization="org-123"
-        )
-        
-        assert provider.headers["OpenAI-Organization"] == "org-123"
-    
-    def test_openai_model_aliases(self):
-        """Test OpenAI model alias resolution."""
-        provider = OpenAIProvider(api_key="sk-test123")
-        
-        aliases = provider.get_model_aliases()
-        assert "viable-3" in aliases
-        assert aliases["viable-3"] == "gpt-4o-mini"
-    
-    def test_openai_resolve_model_alias(self):
-        """Test resolving model aliases."""
-        provider = OpenAIProvider(api_key="sk-test123")
-        
-        # Test alias resolution
-        assert provider._resolve_model_alias("viable-3") == "gpt-4o-mini"
-        
-        # Test direct model ID
-        assert provider._resolve_model_alias("gpt-4") == "gpt-4"
-        
-        # Test unknown alias
-        assert provider._resolve_model_alias("unknown-model") == "unknown-model"
-    
-    def test_openai_cost_calculation(self):
-        """Test OpenAI cost calculation for known models."""
-        provider = OpenAIProvider(api_key="sk-test123")
-        usage = Usage(prompt_tokens=1000, completion_tokens=500, total_tokens=1500)
-        
-        # Test known model
-        cost = provider.calculate_cost("gpt-4o-mini", usage)
-        assert cost > 0
-        assert isinstance(cost, float)
-        
-        # Test alias resolution in cost calculation
-        cost_alias = provider.calculate_cost("viable-3", usage)
-        assert cost_alias == cost  # Should be same as gpt-4o-mini
-    
-    def test_openai_cost_calculation_unknown_model(self):
-        """Test cost calculation for unknown model (should use default)."""
-        provider = OpenAIProvider(api_key="sk-test123")
-        usage = Usage(prompt_tokens=1000, completion_tokens=500, total_tokens=1500)
-        
-        cost = provider.calculate_cost("unknown-model", usage)
-        assert cost > 0  # Should use fallback pricing
-    
-    def test_openai_supported_models(self):
-        """Test getting supported models list."""
-        provider = OpenAIProvider(api_key="sk-test123")
-        models = provider.get_supported_models()
-        
-        assert "gpt-4o-mini" in models
-        assert "gpt-4" in models
-        assert "viable-3" in models  # Alias should be included
+from vetting_python import ChatMessage, ModelConfig, Usage, ProviderError
+from vetting_python.providers import (
+    OpenAIProvider, ClaudeProvider, GeminiProvider, create_provider, parse_model_spec,
+)
 
 
-class TestClaudeProvider:
-    """Test the ClaudeProvider class."""
-    
-    def test_claude_provider_initialization(self):
-        """Test Claude provider initialization."""
-        provider = ClaudeProvider(
-            api_key="sk-ant-test123",
-            base_url="https://api.anthropic.com",
-            max_retries=3,
-            timeout=60
-        )
-        
-        assert provider.api_key == "sk-ant-test123"
-        assert provider.base_url == "https://api.anthropic.com"
-        assert provider.max_retries == 3
-        assert provider.timeout == 60
-        assert "x-api-key" in provider.headers
-        assert provider.headers["x-api-key"] == "sk-ant-test123"
-    
-    def test_claude_model_aliases(self):
-        """Test Claude model alias resolution."""
-        provider = ClaudeProvider(api_key="sk-ant-test123")
-        
-        aliases = provider.get_model_aliases()
-        assert "claude-sonnet" in aliases
-        assert aliases["claude-sonnet"] == "claude-3-5-sonnet-20241022"
-    
-    def test_claude_resolve_model_alias(self):
-        """Test resolving Claude model aliases."""
-        provider = ClaudeProvider(api_key="sk-ant-test123")
-        
-        # Test alias resolution
-        assert provider._resolve_model_alias("claude-sonnet") == "claude-3-5-sonnet-20241022"
-        
-        # Test direct model ID
-        assert provider._resolve_model_alias("claude-3-haiku-20240307") == "claude-3-haiku-20240307"
-    
-    def test_claude_cost_calculation(self):
-        """Test Claude cost calculation."""
-        provider = ClaudeProvider(api_key="sk-ant-test123")
-        usage = Usage(prompt_tokens=1000, completion_tokens=500, total_tokens=1500)
-        
-        cost = provider.calculate_cost("claude-3-haiku-20240307", usage)
-        assert cost > 0
-        assert isinstance(cost, float)
-    
-    def test_claude_message_conversion(self):
-        """Test Claude message format conversion."""
-        provider = ClaudeProvider(api_key="sk-ant-test123")
-        
-        from vetting_python.core.models import ChatMessage
-        messages = [
-            ChatMessage("system", "You are helpful"),  # Should be filtered out
-            ChatMessage("user", "Hello"),
-            ChatMessage("assistant", "Hi there"),
-            ChatMessage("user", "How are you?")
+@pytest.fixture
+async def server():
+    """Fake API: replies with queued (status, json) pairs and records every request."""
+    state = {"requests": [], "responses": []}
+
+    async def handler(request):
+        state["requests"].append({
+            "path": request.path, "query": dict(request.query),
+            "headers": dict(request.headers), "json": await request.json(),
+        })
+        status, body = state["responses"].pop(0)
+        return web.json_response(body, status=status)
+
+    app = web.Application()
+    app.router.add_route("POST", "/{tail:.*}", handler)
+    srv = TestServer(app)
+    await srv.start_server()
+    state["url"] = str(srv.make_url("")).rstrip("/")
+    yield state
+    await srv.close()
+
+
+def oai_reply(content, finish="stop", **message):
+    return {"choices": [{"message": {"content": content, **message}, "finish_reason": finish}],
+            "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}}
+
+
+MSGS = [ChatMessage("user", "hi")]
+CFG = ModelConfig("m", temperature=0.7, max_tokens=100)
+
+
+class TestOpenAICompatible:
+    async def test_success_and_request_shape(self, server):
+        server["responses"] = [(200, oai_reply("hello"))]
+        p = OpenAIProvider(api_key="sk-test", base_url=server["url"] + "/v1", max_retries=0)
+        content, usage, flagged = await p.generate_response(MSGS, CFG, system_prompt="sys")
+        assert (content, usage.total_tokens, flagged) == ("hello", 15, False)
+        req = server["requests"][0]
+        assert req["path"] == "/v1/chat/completions"
+        assert req["headers"]["Authorization"] == "Bearer sk-test"
+        assert req["json"]["messages"][0] == {"role": "system", "content": "sys"}
+        assert req["json"]["model"] == "m" and req["json"]["max_tokens"] == 100
+
+    async def test_auth_error_is_not_retried_and_hides_key(self, server):
+        server["responses"] = [(401, {"error": {"message": "Incorrect API key"}})]
+        p = OpenAIProvider(api_key="sk-secret", base_url=server["url"], max_retries=3)
+        with pytest.raises(ProviderError) as e:
+            await p.generate_response(MSGS, CFG)
+        assert e.value.status == 401 and "Incorrect API key" in str(e.value)
+        assert "sk-secret" not in str(e.value) and "sk-secret" not in repr(p)
+        assert len(server["requests"]) == 1
+
+    async def test_rate_limit_is_retried(self, server):
+        server["responses"] = [(429, {"error": "slow down"}), (200, oai_reply("ok"))]
+        p = OpenAIProvider(api_key="k", base_url=server["url"], max_retries=1)
+        assert (await p.generate_response(MSGS, CFG))[0] == "ok"
+        assert len(server["requests"]) == 2
+
+    async def test_rejected_params_are_fixed_and_remembered(self, server):
+        server["responses"] = [
+            (400, {"error": {"message": "Unsupported parameter: 'max_tokens'. Use 'max_completion_tokens' instead."}}),
+            (400, {"error": {"message": "'temperature' does not support 0.7 with this model."}}),
+            (200, oai_reply("ok")),
+            (200, oai_reply("again")),
         ]
-        
-        claude_messages = provider._convert_messages_to_claude_format(messages)
-        
-        # System message should be filtered out
-        assert len(claude_messages) == 3
-        assert claude_messages[0]["role"] == "user"
-        assert claude_messages[0]["content"] == "Hello"
-        assert claude_messages[1]["role"] == "assistant"
-        assert claude_messages[2]["role"] == "user"
-    
-    def test_claude_ensure_alternating_pattern(self):
-        """Test Claude alternating message pattern enforcement."""
-        provider = ClaudeProvider(api_key="sk-ant-test123")
-        
-        # Test consecutive user messages
-        messages = [
-            {"role": "user", "content": "Hello"},
-            {"role": "user", "content": "Are you there?"},
-            {"role": "assistant", "content": "Yes, I'm here"}
-        ]
-        
-        result = provider._ensure_alternating_pattern(messages)
-        
-        # Should merge consecutive user messages
-        assert len(result) == 2
-        assert result[0]["role"] == "user"
-        assert "Hello" in result[0]["content"] and "Are you there?" in result[0]["content"]
-        assert result[1]["role"] == "assistant"
+        p = OpenAIProvider(api_key="k", base_url=server["url"], max_retries=0)
+        assert (await p.generate_response(MSGS, CFG))[0] == "ok"
+        sent = server["requests"][2]["json"]
+        assert "temperature" not in sent and "max_tokens" not in sent
+        assert sent["max_completion_tokens"] == 100
+        assert (await p.generate_response(MSGS, CFG))[0] == "again"
+        assert len(server["requests"]) == 4  # second call needed no extra round trips
+
+    async def test_think_tags_stripped_and_empty_reply_explained(self, server):
+        server["responses"] = [(200, oai_reply("<think>secret plan</think>\nPASS")),
+                               (200, oai_reply(None, finish="length"))]
+        p = OpenAIProvider(api_key="k", base_url=server["url"], max_retries=0)
+        assert (await p.generate_response(MSGS, CFG))[0] == "PASS"
+        with pytest.raises(ProviderError, match="max_tokens"):
+            await p.generate_response(MSGS, CFG)
+
+    async def test_refusal_is_flagged(self, server):
+        server["responses"] = [(200, oai_reply(None, refusal="I can't help with that."))]
+        p = OpenAIProvider(api_key="k", base_url=server["url"], max_retries=0)
+        assert await p.generate_response(MSGS, CFG) == ("", Usage(10, 5, 15), True)
+
+    async def test_ollama_preset_needs_no_key(self, server):
+        server["responses"] = [(200, oai_reply("local"))]
+        p = create_provider("ollama", base_url=server["url"] + "/v1")
+        assert (await p.generate_response(MSGS, CFG))[0] == "local"
+        assert "Authorization" not in server["requests"][0]["headers"]
+
+    async def test_unreachable_local_server(self):
+        p = create_provider("ollama", base_url="http://127.0.0.1:9/v1", max_retries=0, timeout=5)
+        with pytest.raises(ProviderError, match="Could not reach ollama.*running"):
+            await p.generate_response(MSGS, CFG)
+
+    def test_cost(self, caplog):
+        p = OpenAIProvider(api_key="k")
+        assert p.calculate_cost("gpt-6-luna", Usage(1_000_000, 1_000_000, 0)) == pytest.approx(0.6)
+        assert p.calculate_cost("some-new-model", Usage(100, 100, 200)) == 0.0
+        assert "No price" in caplog.text
+        caplog.clear()
+        local = create_provider("ollama")
+        assert local.calculate_cost("llama3.2", Usage(10**6, 10**6, 0)) == 0.0
+        assert "No price" not in caplog.text  # local models are free, not "unknown"
+
+    @pytest.mark.parametrize("cls", [OpenAIProvider, ClaudeProvider, GeminiProvider])
+    def test_price_tables_are_sane(self, cls):
+        assert cls.MODEL_PRICING
+        for model, (inp, out) in cls.MODEL_PRICING.items():
+            assert 0 < inp <= out < 1000, model
 
 
-class TestGeminiProvider:
-    """Test the GeminiProvider class."""
-    
-    def test_gemini_provider_initialization(self):
-        """Test Gemini provider initialization."""
-        provider = GeminiProvider(
-            api_key="test-api-key",
-            base_url="https://generativelanguage.googleapis.com",
-            max_retries=3,
-            timeout=60
-        )
-        
-        assert provider.api_key == "test-api-key"
-        assert provider.base_url == "https://generativelanguage.googleapis.com"
-        assert provider.max_retries == 3
-        assert provider.timeout == 60
-    
-    def test_gemini_model_aliases(self):
-        """Test Gemini model alias resolution."""
-        provider = GeminiProvider(api_key="test-key")
-        
-        aliases = provider.get_model_aliases()
-        assert "gemini-pro" in aliases
-        assert aliases["gemini-pro"] == "gemini-1.0-pro"
-    
-    def test_gemini_cost_calculation(self):
-        """Test Gemini cost calculation."""
-        provider = GeminiProvider(api_key="test-key")
-        usage = Usage(prompt_tokens=1000, completion_tokens=500, total_tokens=1500)
-        
-        cost = provider.calculate_cost("gemini-1.5-flash", usage)
-        assert cost > 0
-        assert isinstance(cost, float)
-    
-    def test_gemini_message_conversion(self):
-        """Test Gemini message format conversion."""
-        provider = GeminiProvider(api_key="test-key")
-        
-        from vetting_python.core.models import ChatMessage
-        messages = [
-            ChatMessage("user", "Hello"),
-            ChatMessage("assistant", "Hi there"),
-            ChatMessage("user", "How are you?")
+class TestClaude:
+    async def test_request_shape_and_refusal(self, server):
+        server["responses"] = [
+            (200, {"content": [{"type": "text", "text": "hey"}], "stop_reason": "end_turn",
+                   "usage": {"input_tokens": 7, "output_tokens": 3}}),
+            (200, {"content": [], "stop_reason": "refusal", "usage": {"input_tokens": 7, "output_tokens": 0}}),
         ]
-        
-        gemini_contents = provider._convert_messages_to_gemini_format(messages)
-        
-        assert len(gemini_contents) == 3
-        assert gemini_contents[0]["role"] == "user"
-        assert gemini_contents[0]["parts"][0]["text"] == "Hello"
-        assert gemini_contents[1]["role"] == "model"  # Gemini uses "model" instead of "assistant"
-        assert gemini_contents[2]["role"] == "user"
-    
-    def test_gemini_message_conversion_with_system_prompt(self):
-        """Test Gemini message conversion with system prompt."""
-        provider = GeminiProvider(api_key="test-key")
-        
-        from vetting_python.core.models import ChatMessage
-        messages = [
-            ChatMessage("user", "Hello")
-        ]
-        
-        gemini_contents = provider._convert_messages_to_gemini_format(
-            messages, 
-            system_prompt="You are helpful"
-        )
-        
-        # Should add system instruction as first user message
-        assert len(gemini_contents) == 2
-        assert "System Instructions" in gemini_contents[0]["parts"][0]["text"]
-        assert gemini_contents[1]["role"] == "user"
-        assert gemini_contents[1]["parts"][0]["text"] == "Hello"
+        p = ClaudeProvider(api_key="sk-ant-x", base_url=server["url"], max_retries=0)
+        msgs = [ChatMessage("system", "extra"), ChatMessage("user", "a"), ChatMessage("user", "b")]
+        content, usage, flagged = await p.generate_response(msgs, CFG, system_prompt="sys")
+        assert (content, usage.total_tokens, flagged) == ("hey", 10, False)
+        req = server["requests"][0]
+        assert req["path"] == "/v1/messages" and req["headers"]["x-api-key"] == "sk-ant-x"
+        assert req["json"]["system"] == "sys\n\nextra"
+        assert req["json"]["messages"] == [{"role": "user", "content": "a\n\nb"}]
+        assert (await p.generate_response(msgs, CFG))[2] is True
+
+    def test_aliases_and_cost(self):
+        p = ClaudeProvider(api_key="k")
+        assert p._resolve_model_alias("claude-haiku") == "claude-haiku-5-5"
+        assert p.calculate_cost("claude-haiku", Usage(1_000_000, 1_000_000, 0)) == pytest.approx(0.6)
 
 
-class TestProviderComparison:
-    """Test common functionality across providers."""
-    
-    def test_all_providers_have_required_methods(self):
-        """Test that all providers implement required methods."""
-        providers = [
-            OpenAIProvider(api_key="test"),
-            ClaudeProvider(api_key="test"),
-            GeminiProvider(api_key="test")
-        ]
-        
-        for provider in providers:
-            # Check required methods exist
-            assert hasattr(provider, 'generate_response')
-            assert hasattr(provider, 'calculate_cost')
-            assert hasattr(provider, 'get_model_aliases')
-            
-            # Check they return expected types
-            aliases = provider.get_model_aliases()
-            assert isinstance(aliases, dict)
-            
-            usage = Usage(prompt_tokens=100, completion_tokens=50, total_tokens=150)
-            cost = provider.calculate_cost("test-model", usage)
-            assert isinstance(cost, (int, float))
-    
-    def test_all_providers_cost_calculation_positive(self):
-        """Test that all providers return positive costs for valid usage."""
-        providers = [
-            OpenAIProvider(api_key="test"),
-            ClaudeProvider(api_key="test"),
-            GeminiProvider(api_key="test")
-        ]
-        
-        usage = Usage(prompt_tokens=1000, completion_tokens=500, total_tokens=1500)
-        
-        for provider in providers:
-            # Use a model that should exist for each provider
-            if isinstance(provider, OpenAIProvider):
-                model = "gpt-4o-mini"
-            elif isinstance(provider, ClaudeProvider):
-                model = "claude-3-haiku-20240307"
-            else:  # GeminiProvider
-                model = "gemini-1.5-flash"
-            
-            cost = provider.calculate_cost(model, usage)
-            assert cost > 0, f"Cost should be positive for {provider.__class__.__name__}"
+class TestGemini:
+    async def test_key_in_header_and_system_instruction(self, server):
+        server["responses"] = [(200, {
+            "candidates": [{"content": {"parts": [{"text": "plan", "thought": True}, {"text": "hi"}]},
+                            "finishReason": "STOP"}],
+            "usageMetadata": {"promptTokenCount": 4, "candidatesTokenCount": 2, "thoughtsTokenCount": 6},
+        })]
+        p = GeminiProvider(api_key="AIza-secret", base_url=server["url"], max_retries=0)
+        msgs = [ChatMessage("user", "q"), ChatMessage("assistant", "a"), ChatMessage("user", "q2")]
+        content, usage, _ = await p.generate_response(msgs, CFG, system_prompt="sys")
+        assert content == "hi" and usage.completion_tokens == 8
+        req = server["requests"][0]
+        assert req["path"] == "/v1beta/models/m:generateContent" and req["query"] == {}
+        assert req["headers"]["x-goog-api-key"] == "AIza-secret"
+        assert req["json"]["systemInstruction"] == {"parts": [{"text": "sys"}]}
+        assert [c["role"] for c in req["json"]["contents"]] == ["user", "model", "user"]
+
+
+class TestRegistry:
+    def test_parse_model_spec(self):
+        assert parse_model_spec("openrouter/meta-llama/llama-3.3-70b") == ("openrouter", "meta-llama/llama-3.3-70b")
+        with pytest.raises(ValueError, match="provider/model"):
+            parse_model_spec("gpt-6-luna")
+
+    def test_unknown_provider_and_missing_key(self, monkeypatch):
+        with pytest.raises(ValueError, match="ollama"):
+            create_provider("nope")
+        monkeypatch.delenv("VIABLE_API_KEY", raising=False)
+        with pytest.raises(ValueError, match="VIABLE_API_KEY"):
+            create_provider("viable")
+
+    def test_aliases(self, monkeypatch):
+        monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
+        assert isinstance(create_provider("anthropic"), ClaudeProvider)
+        assert create_provider("viable", api_key="k").base_url == "https://api.viablelab.org/v1"

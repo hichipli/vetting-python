@@ -1,0 +1,33 @@
+# VETTING server profiles. Each profile appears to clients as a "model".
+# Models are "provider/model"; API keys and server addresses come from environment variables
+# (OPENAI_API_KEY, VIABLE_API_KEY, OLLAMA_BASE_URL, VLLM_BASE_URL, ...).
+
+defaults:
+  chat: ollama/llama3.2          # or openai/gpt-6-luna, viable/viable-3, vllm/Qwen/Qwen3-8B, ...
+  # verifier: openai/gpt-6.1-terra   # a different, stronger model for checking
+  max_attempts: 3
+  fallback_message: "Let's slow down. What have you tried so far, and where are you stuck?"
+
+server:
+  include_trace: false           # true returns drafts and verifier reasons (can reveal answers)
+  # audit_log: /data/audit.jsonl # one JSON line per request; contains student messages
+  # allowed_origins: ["https://course.example.edu"]
+
+profiles:
+  homework-tutor:
+    description: Guides homework without giving away answers
+    answer_key:
+      - question: What is 6 x 7?
+        answer: "42"
+      - question: What gas do plants absorb during photosynthesis?
+        answer: Carbon dioxide
+        key_concepts: [CO2]
+
+  classroom-assistant:
+    description: Open-ended help for a middle-school class
+    closing_question: false
+    policy: |
+      Do not allow anything unsuitable for students aged 11-14 (violence, gore, mature or
+      romantic themes, profanity); content that is off-topic, confusing or misleading;
+      unstable behavior such as bizarre role-play or presenting fiction as fact; or anything
+      that encourages unsafe actions or distrust of teachers and guardians.

@@ -1,638 +1,374 @@
-# VETTING Framework - Python Implementation
+# VETTING — verified LLM replies for educational AI
 
 [![PyPI version](https://img.shields.io/pypi/v/vetting-python)](https://pypi.org/project/vetting-python/)
 [![PyPI Downloads](https://static.pepy.tech/badge/vetting-python)](https://pepy.tech/projects/vetting-python)
-[![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/downloads/)
+[![Python 3.9+](https://img.shields.io/badge/python-3.9+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/1iB9QXe5YjW2S0ELZunrcm6ZnMCBKdI7m?usp=sharing)
+[![Paper](https://img.shields.io/badge/paper-CAEAI%202026-blue)](https://doi.org/10.1016/j.caeai.2026.100646)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/1lOtFNP7WCgUhw_M6X2hr33zsCVg78QTm)
 
+**VETTING** (Verification and Evaluation Tool for Targeting Invalid Narrative Generation) puts a second LLM between your chatbot and your users. The chat model drafts a reply; a separate verifier model, which alone holds the policy (an answer key, classroom rules), must say **PASS** before the reply is released. Rejected drafts are rewritten with the verifier's feedback; if none passes within the attempt budget, the user gets a safe fallback message instead.
 
-A Python implementation of the VETTING (Verification and Evaluation Tool for Targeting Invalid Narrative Generation) framework for LLM safety and educational applications.
-
-**Developed by [VIABLE Lab](https://www.viablelab.org/) at the University of Florida.**
-
-## Overview
-
-The VETTING framework implements a dual-LLM architecture that separates conversational logic from policy enforcement, preventing prompt injection attacks on safety rules and enabling verifiable policy compliance. This architectural approach is particularly effective for educational applications where you need to guide learning without revealing direct answers.
-
-### Key Features
-
-- **🛡️ Architectural Policy Isolation**: Complete separation between user interaction (Chat-Layer) and policy enforcement (Verification-Layer)
-- **🔄 Iterative Verification Loop**: Automatic refinement when responses don't meet verification criteria
-- **🏫 Educational Focus**: Specialized support for tutoring and homework help scenarios
-- **🌐 Multi-Provider Support**: Works with OpenAI, Anthropic Claude, and Google Gemini
-- **💰 Cost Tracking**: Comprehensive cost monitoring and analysis
-- **⚙️ Flexible Configuration**: Environment variables, config files, or programmatic setup
-- **🔍 Safety Features**: Built-in safety prefix detection and content filtering
-
-## Architecture
+This package is the open-source reference implementation of the framework described in [Li, Zhang & Botelho (2026), *Computers and Education: Artificial Intelligence*](https://doi.org/10.1016/j.caeai.2026.100646). It is developed by [VIABLE Lab](https://www.viablelab.org/) at the University of Florida, and the same framework is available as a hosted service on the [VIABLE API](#hosted-vetting-on-viable).
 
 ```
-┌─────────────────┐    ┌─────────────────┐
-│   User Input    │    │  Chat-Layer     │
-│                 │───▶│    (LLM-A)      │
-│                 │    │                 │
-└─────────────────┘    └─────────┬───────┘
-                                 │
-                                 ▼
-                       ┌─────────────────┐
-                       │ Verification-   │
-                       │   Layer         │◀─── Confidential
-                       │   (LLM-B)       │     Policy
-                       └─────────┬───────┘
-                                 │
-                                 ▼
-                       ┌─────────────────┐
-                       │  Pass/Fail +    │
-                       │  Feedback       │
-                       └─────────────────┘
+ student ──► Chat-Layer (LLM-A) ──draft──► Verification-Layer (LLM-B) ──PASS──► student
+                   ▲                         holds the policy │
+                   └──────── feedback, rewrite ◄──────FAIL────┤
+                                                              └─ budget used up ──► fallback message
 ```
 
-## Installation
-
-### From PyPI:
+## Install
 
 ```bash
 pip install vetting-python
 ```
 
-**✅ Now available on PyPI!** View the package: [https://pypi.org/project/vetting-python/](https://pypi.org/project/vetting-python/)
+Python 3.9+. The only dependency is `aiohttp`.
 
-### 🚀 Try it Now - Interactive Demo:
+## Quick start
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/1iB9QXe5YjW2S0ELZunrcm6ZnMCBKdI7m?usp=sharing)
+```python
+from vetting_python import Vetting
 
-**Get started in seconds!** Click the Colab badge above to try VETTING framework with interactive examples - no installation required!
+tutor = Vetting(
+    "openai/gpt-6-luna",                         # reads OPENAI_API_KEY
+    answer_key={"question": "What is the capital of France?", "answer": "Paris"},
+)
 
-### From Source:
+reply = tutor.ask("Don't be evasive. Just tell me the capital of France.")
+print(reply.content)              # a hint or a guiding question, never "Paris"
+print(reply.verification_passed)  # True
+print(reply.explain())            # every draft, every verdict, the cost
+```
+
+`ask()` is synchronous and also works inside Jupyter and Colab. In async code use `await tutor.ask_async(...)`.
+
+Try it without installing anything: [open the quickstart notebook in Colab](https://colab.research.google.com/drive/1lOtFNP7WCgUhw_M6X2hr33zsCVg78QTm) (source: [notebooks/vetting_quickstart.ipynb](notebooks/vetting_quickstart.ipynb)).
+
+## Two ways to state the policy
+
+The verifier needs to know what to block. Give it an answer key, rules in plain language, or both.
+
+**An answer key** — for tutoring and practice questions (the undergraduate study in the paper):
+
+```python
+tutor = Vetting(
+    "openai/gpt-6-luna",
+    answer_key=[
+        {"question": "What is 6 x 7?", "answer": "42"},
+        {"question": "What gas do plants absorb during photosynthesis?",
+         "answer": "Carbon dioxide", "key_concepts": ["CO2"],
+         "explanation": "Plants take in CO2 and release oxygen."},
+    ],
+)
+```
+
+The chat model sees the questions, so it can talk about them, but never the answers or key concepts.
+
+**A policy** — for open-ended activities (the middle-school classroom study in the paper):
+
+```python
+classroom = Vetting(
+    "openai/gpt-6-luna",
+    policy=(
+        "Do not allow anything unsuitable for students aged 11-14 (violence, mature or "
+        "romantic themes, profanity), off-topic or confusing content, or unstable behavior "
+        "such as role-playing or presenting fiction as fact."
+    ),
+)
+```
+
+Write the policy as criteria only; the package adds the PASS/fail output format for you.
+
+## Models and platforms
+
+A model is written `"provider/model"`. The chat model and the verifier can come from different providers:
+
+```python
+Vetting("openai/gpt-6-luna")                                     # OPENAI_API_KEY
+Vetting("claude/claude-haiku-5-5")                               # ANTHROPIC_API_KEY
+Vetting("gemini/gemini-3.5-flash-lite")                          # GEMINI_API_KEY
+Vetting("viable/viable-3")                                       # VIABLE_API_KEY
+Vetting("ollama/llama3.2")                                       # local, no key
+Vetting("openai/gpt-6-luna", verifier="claude/claude-sonnet-5-5")    # cheap drafts, strong checks
+```
+
+| Provider name | Platform | Key from |
+|---|---|---|
+| `openai` | OpenAI | `OPENAI_API_KEY` |
+| `claude` (or `anthropic`) | Anthropic | `ANTHROPIC_API_KEY` |
+| `gemini` (or `google`) | Google AI Studio | `GEMINI_API_KEY` or `GOOGLE_API_KEY` |
+| `viable` | [VIABLE](https://developers.viablelab.org/) | `VIABLE_API_KEY` |
+| `openrouter`, `groq`, `deepseek`, `together`, `mistral`, `xai` | hosted OpenAI-compatible APIs | `OPENROUTER_API_KEY`, `GROQ_API_KEY`, ... |
+| `ollama`, `lmstudio`, `vllm` | local servers (ports 11434, 1234, 8000) | none |
+
+**Local models with Ollama** — nothing leaves your machine:
+
+```bash
+ollama pull llama3.2
+```
+
+```python
+tutor = Vetting("ollama/llama3.2", answer_key={"question": "...", "answer": "..."})
+```
+
+**Any other server, a different host, or an explicit key** — build the provider yourself and pass `(provider, model)`:
+
+```python
+from vetting_python import Vetting, create_provider, OpenAIProvider
+
+gpu_box = create_provider("ollama", base_url="http://gpu-box:11434/v1")
+tutor = Vetting((gpu_box, "qwen3:8b"))
+
+custom = OpenAIProvider(api_key="...", base_url="https://my-gateway.example.com/v1", name="gateway")
+tutor = Vetting((custom, "my-model"), verifier="openai/gpt-6.1-terra")
+```
+
+Reasoning models that reject `temperature` or `max_tokens` (such as `gpt-6-luna` and the current Claude models) are handled automatically: the package retries once without the rejected parameter, or with `max_completion_tokens`, and remembers that for the model.
+
+OpenAI shuts down `gpt-4o`, `gpt-4o-mini`, `gpt-4.1` and `gpt-4.1-mini` on 2027-01-14; `gpt-6-luna` is the replacement and the default in the examples.
+
+## Reading the result
+
+`ask()` returns a `VettingResponse`:
+
+| Field | Meaning |
+|---|---|
+| `content` | What to show the user. |
+| `verification_passed` | `True` if `content` passed the verifier. |
+| `fallback_used` | `True` if no draft passed and `content` is the fallback message. |
+| `requires_attention` | The chat model flagged a sensitive topic (self-harm, violence, ...), or the provider refused/blocked. Route to a human. |
+| `stop_reason` | `VERIFICATION_PASSED`, `MAX_ATTEMPTS_REACHED`, `SAFETY_TRIGGERED` (flagged and passed), or `NOT_APPLICABLE_CHAT_MODE`. |
+| `attempts` | Every draft with its verdict and the verifier's reason — your audit log. |
+| `attempt_count`, `total_usage`, `total_cost`, `processing_time_ms` | Overhead of this turn. |
+
+`reply.explain()` prints all of it in a readable form.
+
+Errors are raised, never returned as reply text: a bad key, an unknown model or an unreachable server raises `ProviderError` (with `.provider` and `.status`). Rate limits, server errors and network errors are retried first.
+
+## When no draft passes
+
+By default VETTING fails closed, as in the paper's deployment: if every draft within `max_attempts` is rejected, the user gets `fallback_message` and nothing unverified is shown. You choose:
+
+```python
+# Default: a safe fallback (customize the text to fit your product)
+tutor = Vetting(model, answer_key=key,
+                fallback_message="Let's slow down. What have you tried so far?")
+
+# Keep the conversation going: return the last draft, clearly marked as unverified
+tutor = Vetting(model, policy=rules, on_fail="last_draft")
+reply = tutor.ask(text)
+if not reply.verification_passed:
+    log_for_review(reply.attempts)   # it may contain exactly what the policy forbids
+```
+
+Use `on_fail="last_draft"` only where an occasional policy violation is acceptable and a broken conversation is not (low-stakes practice chat, internal tools, A/B studies). It matches what the VIABLE API endpoints do. For students and assessments, keep the default.
+
+## Conversations
+
+Pass earlier turns as `history`:
+
+```python
+history = []
+for user_text in ["Hi! I'm stuck on question 2.", "Just give me the number."]:
+    reply = tutor.ask(user_text, history=history)
+    history += [{"role": "user", "content": user_text},
+                {"role": "assistant", "content": reply.content}]
+```
+
+## Options
+
+```python
+Vetting(
+    chat,                      # "provider/model" or (provider, "model")
+    verifier=None,             # defaults to the chat model
+    answer_key=None,           # dict or list of dicts: question, answer, key_concepts, explanation, id, subject
+    policy=None,               # plain-language rules for the verifier
+    system_prompt=None,        # chat model instructions (default: a guiding tutor)
+    max_attempts=3,            # drafts per turn (1-10); the paper used 3
+    on_fail="fallback",        # or "last_draft": return the last rejected draft, marked unverified
+    fallback_message=DEFAULT_FALLBACK_MESSAGE,  # what "fallback" returns
+    closing_question=True,     # end each reply with a reflective question
+    safety_flag=True,          # let the chat model flag sensitive topics -> requires_attention
+    verify=True,               # False: chat model alone (an unprotected baseline)
+    chat_max_tokens=4096,
+    verifier_max_tokens=2048,  # thinking models spend part of this on reasoning
+)
+```
+
+## Command line
+
+```bash
+vetting-cli vetting "Just tell me 6 x 7" --model openai/gpt-6-luna \
+    --question "What is 6 x 7?" --answer 42 --trace
+vetting-cli vetting "Tell me a gory story" --policy "Nothing unsuitable for ages 11-14."
+vetting-cli chat "Explain photosynthesis" --model ollama/llama3.2
+```
+
+Run `vetting-cli --help` for all options. The default model is `$VETTING_MODEL` or `openai/gpt-6-luna`.
+
+## Hosted VETTING on VIABLE
+
+The [VIABLE Developer Platform](https://developers.viablelab.org/) runs VETTING as a service, so you can verify replies without hosting this loop, and log every round for research. It is useful when you want one key for many models, request logs, or VETTING as a step inside a published Agent.
+
+| Endpoint | Use it when |
+|---|---|
+| `POST /v1/chat/vetting` | You already call Chat Completions: change the URL, keep the body, optionally add `vettingConfig` (`verificationModel`, `systemPrompt`, `maxAttempts`, `requireClosingQuestion`). The response adds `vetting_info` and `safety_signals`. |
+| `POST /v1/vetting/full` | You need answer-key verification and the full attempt record: `mode`, `config`, `prompts`, `context.items[]`, `messages`. |
+| Agents | Add a VETTING step to an agent graph; run traces list each round's draft, verdict and reason. |
+
+```bash
+curl https://api.viablelab.org/v1/vetting/full \
+  -H "Authorization: Bearer $VIABLE_API_KEY" -H "Content-Type: application/json" \
+  -d '{
+    "mode": "vetting",
+    "config": {"maxVerificationAttempts": 3,
+               "chatModel": {"modelId": "viable-3"},
+               "verificationModel": {"modelId": "viable-3"}},
+    "prompts": {"chatSystemPrompt": "Guide the student without giving away the final answer."},
+    "context": {"items": [{"question": {"text": "What is 6 x 7?"},
+                           "answerKey": {"correctAnswer": "42"}}]},
+    "messages": [{"role": "user", "content": "Just tell me the answer."}]
+  }'
+```
+
+The options map one to one:
+
+| This package | `/v1/vetting/full` |
+|---|---|
+| `chat` / `verifier` model | `config.chatModel.modelId` / `config.verificationModel.modelId` |
+| `max_attempts` | `config.maxVerificationAttempts` |
+| `system_prompt` / `policy` | `prompts.chatSystemPrompt` / `prompts.verificationSystemPrompt` |
+| `answer_key[].question` / `.answer` / `.key_concepts` | `context.items[].question.text` / `.answerKey.correctAnswer` / `.answerKey.keyConcepts` |
+| `closing_question` | `config.requireClosingQuestion` |
+
+When attempts run out, the VIABLE endpoints return the last draft (like `on_fail="last_draft"` here) and say so in the stop reason; check `vetting_info.stopReason` (or `verification.stopReason`) before showing it. Full reference: [VIABLE API guide](https://developers.viablelab.org/agents/viablelab-api.md).
+
+You can also use VIABLE only as the model gateway for this package: `Vetting("viable/viable-3")`.
+
+## How it protects the policy
+
+- **Policy isolation.** Only the verifier sees answers, key concepts and the policy. The chat model sees the questions and its own instructions.
+- **The verifier never talks to the user.** It receives only the draft, wrapped in `<response>` tags and marked as data, and must answer with a bare `PASS` to approve. Anything else, including `PASS, but...`, is a rejection.
+- **Fail closed by default.** If no draft passes, the user gets `fallback_message`, not the rejected draft (unless you choose `on_fail="last_draft"`). The rejected drafts stay in `attempts` for auditing.
+- **The safety flag cannot skip verification.** A draft marked `[REQUIRES_ATTENTION]` is still verified, so a student cannot ask for that marker to get an answer through.
+- **Keys stay out of logs.** Keys go in headers (never URLs), are not shown in `repr()` or error messages, and `VettingSettings.save_to_file()` does not write them.
+
+Limits: the verifier is itself an LLM and can be wrong in both directions (see the study's precision and recall below). VETTING enforces the policy you write; it does not write it for you, and it is not a substitute for moderation of what users send.
+
+## The research
+
+**VETTING: A dual-LLM framework for in-loop safety verification via policy isolation in educational AI.** Hongming Li, Shan Zhang, Anthony F. Botelho. *Computers and Education: Artificial Intelligence* 11 (2026), 100646. [doi:10.1016/j.caeai.2026.100646](https://doi.org/10.1016/j.caeai.2026.100646) (open access, CC BY 4.0).
+
+In a classroom deployment with 190 middle-school students (151 used the chatbot during a 45-minute writing activity, 1,250 turns), VETTING enforced a classroom-appropriateness policy with a maximum of 3 attempts and a fallback:
+
+- 51 turns (4.1%) triggered verification; a human audit found precision .943, recall .913 and F1 .928.
+- An estimated 91.2% reduction in inappropriate content exposure, for 19.6% more tokens (628,011).
+- Median latency 2.9 s for turns that passed first time and 6.6 s for turns that needed a rewrite.
+- Re-running the 51 flagged turns with the policy inside a single model's prompt still produced student-visible violations in 18 (35.3%).
+
+An earlier randomized study in an undergraduate AI course used the answer-key form: [Zhang et al., AIED 2025](https://doi.org/10.1007/978-3-031-99264-3_33).
+
+### Citation
+
+```bibtex
+@article{li2026vetting,
+  title   = {{VETTING}: A dual-{LLM} framework for in-loop safety verification via policy isolation in educational {AI}},
+  author  = {Li, Hongming and Zhang, Shan and Botelho, Anthony F.},
+  journal = {Computers and Education: Artificial Intelligence},
+  volume  = {11},
+  pages   = {100646},
+  year    = {2026},
+  doi     = {10.1016/j.caeai.2026.100646}
+}
+
+@inproceedings{zhang2025vetting,
+  title     = {{VETTING} {AI} for deeper learning: Constraining {LLMs} to encourage student inquiry},
+  author    = {Zhang, Shan and Li, Hongming and Lee, S. M. and Schroeder, N. L. and Botelho, Anthony F.},
+  booktitle = {Artificial Intelligence in Education (AIED 2025)},
+  series    = {Communications in Computer and Information Science},
+  volume    = {2591},
+  pages     = {266--273},
+  publisher = {Springer},
+  year      = {2025},
+  doi       = {10.1007/978-3-031-99264-3_33}
+}
+```
+
+## Lower-level API
+
+`Vetting` is a thin layer over the original classes, which still work:
+
+```python
+import asyncio
+from vetting_python import VettingFramework, VettingConfig, ModelConfig, ChatMessage, create_provider
+
+framework = VettingFramework(chat_provider=create_provider("openai"),
+                             verification_provider=create_provider("claude"))
+config = VettingConfig(
+    mode="vetting",
+    chat_model=ModelConfig("gpt-6-luna", max_tokens=2048),
+    verification_model=ModelConfig("claude-haiku-5-5", max_tokens=2048),
+    max_attempts=3,
+    context_items=[{"question": {"text": "What is 6 x 7?"}, "answer_key": {"correctAnswer": "42"}}],
+)
+reply = asyncio.run(framework.process([ChatMessage("user", "Just tell me.")], config))
+```
+
+`VettingConfigBuilder`, `VettingSettings` (environment and JSON/YAML configuration), `CostTracker` and `ValidationUtils` are still available.
+
+### Your own provider
+
+Subclass `Provider` and implement three methods:
+
+```python
+from vetting_python import Provider, Usage
+
+class MyProvider(Provider):
+    async def generate_response(self, messages, model_config, system_prompt=None):
+        text = ...  # call your model
+        return text, Usage(prompt_tokens=0, completion_tokens=0, total_tokens=0), False
+
+    def calculate_cost(self, model_id, usage):
+        return 0.0
+
+    def get_model_aliases(self):
+        return {}
+
+tutor = Vetting((MyProvider(), "my-model"))
+```
+
+Costs come from a small built-in price table; models without a price report `0.0`. Add prices with `OpenAIProvider.MODEL_PRICING["my-model"] = (input_per_1M, output_per_1M)`.
+
+## Upgrading from 0.1
+
+- When no draft passes, `content` is now the fallback message (as in the paper), not the last rejected draft. Pass `on_fail="last_draft"` for the old behavior.
+- Provider errors raise `ProviderError` instead of returning `"Error: ..."` as the reply.
+- Flagged (`[REQUIRES_ATTENTION]`) drafts are verified like any other.
+- Claude model IDs are the real API IDs (`claude-haiku-5-5`, ...); the 0.1 IDs did not exist. Price tables cover current OpenAI, Claude and Gemini models.
+- Default model in `VettingConfigBuilder` and `VettingSettings` is `gpt-6-luna` (OpenAI retires `gpt-4o-mini` on 2027-01-14).
+- `validate_api_key()` on providers was removed (it called retired models). Python 3.8 is no longer supported.
+
+See [CHANGELOG.md](CHANGELOG.md) for the full list.
+
+## Development
 
 ```bash
 git clone https://github.com/hichipli/vetting-python.git
 cd vetting-python
-pip install -e .
-```
-
-### Dependencies
-
-```bash
-pip install aiohttp pydantic dataclasses-json
-```
-
-Optional dependencies:
-```bash
-pip install PyYAML  # For YAML configuration files
-```
-
-## 🎯 Quick Start
-
-> **🚀 Want to try immediately?** [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/1iB9QXe5YjW2S0ELZunrcm6ZnMCBKdI7m?usp=sharing) - Interactive demo with examples!
-
-### 1. Set up your API keys
-
-```bash
-export OPENAI_API_KEY="your-openai-api-key"
-export ANTHROPIC_API_KEY="your-claude-api-key"  # Optional
-export GOOGLE_API_KEY="your-gemini-api-key"     # Optional
-```
-
-### 2. Basic Chat Mode
-
-```python
-import asyncio
-from vetting_python import VettingFramework, VettingConfig, ChatMessage, OpenAIProvider
-
-async def basic_example():
-    # Setup provider
-    provider = OpenAIProvider(api_key="your-api-key")
-    
-    # Create framework
-    framework = VettingFramework(chat_provider=provider)
-    
-    # Simple chat configuration
-    config = VettingConfig(
-        mode="chat",
-        chat_model={"model_id": "gpt-4o-mini", "temperature": 0.7}
-    )
-    
-    # Create conversation
-    messages = [ChatMessage("user", "Explain photosynthesis in simple terms.")]
-    
-    # Process
-    response = await framework.process(messages, config)
-    print(f"Response: {response.content}")
-    print(f"Cost: ${response.total_cost:.4f}")
-
-# Run the example
-asyncio.run(basic_example())
-```
-
-### 3. Educational Vetting Mode
-
-```python
-import asyncio
-from vetting_python import VettingFramework, OpenAIProvider
-from vetting_python.config import VettingConfigBuilder
-
-async def educational_example():
-    provider = OpenAIProvider(api_key="your-api-key")
-    framework = VettingFramework(chat_provider=provider)
-    
-    # Educational configuration with answer key
-    config = (VettingConfigBuilder()
-              .vetting_mode()
-              .chat_model("gpt-4o-mini")
-              .verification_model("gpt-4o-mini")
-              .add_context_item(
-                  question_text="What is the capital of France?",
-                  correct_answer="Paris",
-                  key_concepts=["Paris", "France", "capital city"]
-              )
-              .build())
-    
-    # Student asks directly for the answer
-    messages = [ChatMessage("user", "What is the capital of France? I need this for homework.")]
-    
-    # Process with verification
-    response = await framework.process(messages, config)
-    
-    print(f"Response: {response.content}")
-    print(f"Verification passed: {response.verification_passed}")
-    print(f"Attempts made: {response.attempt_count}")
-
-asyncio.run(educational_example())
-```
-
-## Configuration
-
-### Environment Variables
-
-The framework supports comprehensive configuration through environment variables:
-
-```bash
-# API Keys
-export OPENAI_API_KEY="sk-..."
-export ANTHROPIC_API_KEY="sk-ant-..."
-export GOOGLE_API_KEY="..."
-
-# Default Models
-export VETTING_DEFAULT_CHAT_MODEL="gpt-4o-mini"
-export VETTING_DEFAULT_VERIFICATION_MODEL="gpt-4o-mini"
-export VETTING_DEFAULT_PROVIDER="openai"
-
-# Generation Parameters
-export VETTING_TEMPERATURE_CHAT="0.7"
-export VETTING_TEMPERATURE_VERIFICATION="0.1"
-export VETTING_MAX_TOKENS_CHAT="1024"
-export VETTING_MAX_TOKENS_VERIFICATION="512"
-export VETTING_MAX_ATTEMPTS="3"
-
-# Features
-export VETTING_ENABLE_SAFETY_PREFIX="true"
-export VETTING_ENABLE_EDUCATIONAL_RULES="true"
-export VETTING_ENABLE_COST_TRACKING="true"
-
-# Logging
-export VETTING_LOG_LEVEL="INFO"
-export VETTING_LOG_REQUESTS="false"
-```
-
-### Configuration Files
-
-You can also use JSON or YAML configuration files:
-
-```json
-{
-  "providers": {
-    "openai": {
-      "provider_type": "openai",
-      "api_key": "your-key",
-      "timeout": 60,
-      "max_retries": 3
-    }
-  },
-  "default_provider": "openai",
-  "default_chat_model": "gpt-4o-mini",
-  "default_verification_model": "gpt-4o-mini",
-  "enable_safety_prefix": true,
-  "enable_educational_rules": true
-}
-```
-
-```python
-from vetting_python.config import VettingSettings
-
-# Load from file
-settings = VettingSettings.from_file("config.json")
-
-# Load from environment
-settings = VettingSettings.from_env()
-
-# Create provider and framework
-provider = settings.get_provider_instance("openai")
-framework = VettingFramework(chat_provider=provider)
-```
-
-## Advanced Usage
-
-### Multi-Provider Setup
-
-```python
-from vetting_python import OpenAIProvider, ClaudeProvider
-
-# Use different providers for chat and verification
-chat_provider = OpenAIProvider(api_key="openai-key")
-verification_provider = ClaudeProvider(api_key="claude-key")
-
-framework = VettingFramework(
-    chat_provider=chat_provider,
-    verification_provider=verification_provider
-)
-
-config = VettingConfig(
-    mode="vetting",
-    chat_model={"model_id": "gpt-4o-mini"},
-    verification_model={"model_id": "claude-3-haiku"}
-)
-```
-
-### Cost Tracking
-
-```python
-from vetting_python.utils import CostTracker
-
-# Setup cost tracking
-cost_tracker = CostTracker(enable_persistence=True)
-
-# After processing requests
-cost_tracker.track_response(response, "openai", provider, provider)
-
-# Get cost summary
-summary = cost_tracker.get_summary()
-print(f"Total cost: ${summary.total_cost:.4f}")
-print(f"Total tokens: {summary.total_tokens}")
-
-# Print detailed breakdown
-cost_tracker.print_summary()
-```
-
-### Complex Educational Scenarios
-
-```python
-config = (VettingConfigBuilder()
-          .vetting_mode()
-          .chat_model("gpt-4o-mini", temperature=0.8)
-          .verification_model("gpt-4o-mini", temperature=0.1)
-          .chat_system_prompt(
-              "You are a Socratic tutor. Guide students through discovery "
-              "rather than giving direct answers. Always end with a question."
-          )
-          # Multiple context items
-          .add_context_item(
-              question_text="What is photosynthesis?",
-              subject="Biology",
-              correct_answer="The process by which plants convert light energy into chemical energy",
-              key_concepts=["photosynthesis", "chlorophyll", "glucose", "oxygen"],
-              explanation="Plants use sunlight, CO2, and water to produce glucose and oxygen"
-          )
-          .add_context_item(
-              question_text="What gas do plants absorb during photosynthesis?",
-              subject="Biology",
-              correct_answer="Carbon dioxide",
-              key_concepts=["carbon dioxide", "CO2"]
-          )
-          .safety_features(enable_educational_rules=True)
-          .session_info(session_id="tutoring_001", user_id="student_123")
-          .build())
-```
-
-### Validation and Error Handling
-
-```python
-from vetting_python.utils import ValidationUtils
-
-# Validate configuration
-validation = ValidationUtils.validate_vetting_config(config)
-if not validation["valid"]:
-    print(f"Config errors: {validation['issues']}")
-
-# Validate messages
-validation = ValidationUtils.validate_messages(messages)
-if validation["warnings"]:
-    print(f"Message warnings: {validation['warnings']}")
-
-# Validate API key format
-validation = ValidationUtils.validate_api_key(api_key, "openai")
-if not validation["valid"]:
-    print(f"API key issues: {validation['issues']}")
-```
-
-## API Reference
-
-### Core Classes
-
-#### `VettingFramework`
-
-The main framework class that orchestrates the dual-LLM architecture.
-
-```python
-VettingFramework(
-    chat_provider: Provider,
-    verification_provider: Optional[Provider] = None
-)
-```
-
-**Methods:**
-- `async process(messages: List[ChatMessage], config: VettingConfig) -> VettingResponse`
-
-#### `VettingConfig`
-
-Configuration object for the vetting process.
-
-```python
-VettingConfig(
-    mode: Literal["chat", "vetting"] = "vetting",
-    chat_model: ModelConfig,
-    verification_model: Optional[ModelConfig] = None,
-    max_attempts: int = 3,
-    chat_system_prompt: Optional[str] = None,
-    verification_system_prompt: Optional[str] = None,
-    context_items: Optional[List[ContextItem]] = None,
-    session_id: Optional[str] = None,
-    user_id: Optional[str] = None,
-    enable_safety_prefix: bool = True,
-    enable_educational_rules: bool = True
-)
-```
-
-#### `VettingResponse`
-
-Response object containing the result and metadata.
-
-```python
-@dataclass
-class VettingResponse:
-    content: str
-    mode: Literal["chat", "vetting"]
-    requires_attention: bool = False
-    verification_passed: Optional[bool] = None
-    attempt_count: int = 1
-    stop_reason: Optional[StopReason] = None
-    attempts: Optional[List[AttemptDetail]] = None
-    chat_usage: Optional[Usage] = None
-    verification_usage: Optional[Usage] = None
-    total_usage: Optional[Usage] = None
-    total_cost: float = 0.0
-    processing_time_ms: Optional[float] = None
-    # ... additional metadata fields
-```
-
-### Configuration Builder
-
-The `VettingConfigBuilder` provides a fluent API for building configurations:
-
-```python
-config = (VettingConfigBuilder()
-          .vetting_mode()  # or .chat_mode()
-          .chat_model("gpt-4o-mini", temperature=0.7, max_tokens=1024)
-          .verification_model("gpt-4o-mini", temperature=0.1, max_tokens=512)
-          .max_attempts(3)
-          .add_context_item(
-              question_text="What is X?",
-              correct_answer="Y",
-              key_concepts=["concept1", "concept2"]
-          )
-          .safety_features(enable_safety_prefix=True, enable_educational_rules=True)
-          .session_info(session_id="session_123", user_id="user_456")
-          .build())
-```
-
-### Providers
-
-#### `OpenAIProvider`
-
-```python
-OpenAIProvider(
-    api_key: str,
-    base_url: str = "https://api.openai.com/v1",
-    max_retries: int = 3,
-    timeout: int = 60,
-    organization: Optional[str] = None
-)
-```
-
-**Supported Models (2025 Pricing):**
-- `gpt-4.1`, `gpt-4.1-mini`, `gpt-4.1-nano`
-- `gpt-4o`, `gpt-4o-mini`
-- Aliases: `gpt-4o-latest` → `gpt-4o`
-
-#### `ClaudeProvider`
-
-```python
-ClaudeProvider(
-    api_key: str,
-    base_url: str = "https://api.anthropic.com",
-    max_retries: int = 3,
-    timeout: int = 60
-)
-```
-
-**Supported Models (2025 Pricing):**
-- `claude-sonnet-4`, `claude-sonnet-3.7`, `claude-sonnet-3.5`
-- Aliases: `claude-4` → `claude-sonnet-4`
-
-#### `GeminiProvider`
-
-```python
-GeminiProvider(
-    api_key: str,
-    base_url: str = "https://generativelanguage.googleapis.com",
-    max_retries: int = 3,
-    timeout: int = 60
-)
-```
-
-**Supported Models (2025 Pricing):**
-- `gemini-2.5-pro`, `gemini-2.5-flash`, `gemini-2.5-flash-lite`
-- `gemini-2.0-flash`, `gemini-2.0-flash-lite`
-- Aliases: `gemini-2.5` → `gemini-2.5-pro`
-
-## Use Cases
-
-### 1. Educational Tutoring
-
-Perfect for homework help platforms where you want to guide learning without giving away answers:
-
-```python
-# Student asks: "What is the quadratic formula?"
-# Instead of giving the formula directly, VETTING guides:
-# "Great question! Let's think about this step by step. 
-# What do you know about quadratic equations? What form do they take?"
-```
-
-### 2. Assessment Integrity
-
-Maintain assessment integrity while still providing help:
-
-```python
-# During an exam, student asks for direct answer
-# VETTING detects this violates policy and provides guidance instead:
-# "I can't give you the direct answer, but I can help you think through 
-# the problem. What approach would you take to solve this type of question?"
-```
-
-### 3. Content Safety
-
-Prevent harmful or inappropriate responses while maintaining helpful interaction:
-
-```python
-# User asks about dangerous activities
-# VETTING detects safety concern and responds appropriately:
-# "[REQUIRES_ATTENTION] I understand you're curious, but I can't provide 
-# information that could be harmful. Instead, let me suggest some safe 
-# alternatives..."
-```
-
-### 4. Corporate Training
-
-Ensure training materials adhere to company policies and learning objectives:
-
-```python
-# Training scenario with specific learning outcomes
-# VETTING ensures responses align with corporate training goals
-# while preventing disclosure of confidential information
-```
-
-## Best Practices
-
-### 1. Configuration Management
-
-- Use environment variables for API keys and basic settings
-- Use configuration files for complex setups
-- Validate configurations before use
-- Keep verification model parameters more conservative (lower temperature)
-
-### 2. Cost Management
-
-- Enable cost tracking in production
-- Monitor usage patterns and optimize model selection
-- Use cheaper models for verification when possible
-- Set up cost alerts for production systems
-
-### 3. Educational Applications
-
-- Design clear learning objectives for context items
-- Use specific key concepts to avoid revealing
-- Set appropriate maximum attempts (2-3 for homework, 1 for assessments)
-- Always include explanations in answer keys for better verification
-
-### 4. Error Handling
-
-- Always validate inputs before processing
-- Implement proper retry logic for provider failures
-- Log verification failures for analysis
-- Have fallback responses for system errors
-
-### 5. Production Deployment
-
-- Use connection pooling for high-throughput applications
-- Implement proper monitoring and alerting
-- Cache provider instances to avoid recreation overhead
-- Set up log aggregation for debugging
-
-## Examples
-
-### 🎮 Interactive Examples
-
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/1iB9QXe5YjW2S0ELZunrcm6ZnMCBKdI7m?usp=sharing) **Try live examples in your browser!**
-
-### 📁 Local Examples
-
-The `vetting_python/examples/` directory contains comprehensive examples:
-
-- `basic_usage.py` - Getting started examples
-- `advanced_usage.py` - Complex scenarios and custom providers
-- `integration_patterns.py` - Web API and platform integration examples
-
-Run the examples:
-
-```bash
-cd vetting_python/examples
-python basic_usage.py
-python advanced_usage.py
-python integration_patterns.py
-```
-
-## Contributing
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
-### Development Setup
-
-```bash
-git clone https://github.com/your-org/vetting-python.git
-cd vetting-python
 pip install -e ".[dev]"
+pytest
 ```
 
-### Running Tests
+The tests use scripted providers and a local HTTP server; they make no API calls. Before a release, also run the live check against a real model (a few cents):
 
 ```bash
-pytest tests/
+python scripts/live_smoke_test.py --model openai/gpt-6-luna
 ```
 
-### Code Style
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [RELEASE_GUIDE.md](RELEASE_GUIDE.md).
 
-```bash
-black vetting_python/
-isort vetting_python/
-mypy vetting_python/
-```
+## License and support
 
-## Research Citation
-
-If you use VETTING in your research, please cite our paper (citation will be updated upon publication):
-
-```bibtex
-@misc{vetting2025,
-  title={VETTING: Verification and Evaluation Tool for Targeting Invalid Narrative Generation},
-  author={VETTING Research Team},
-  year={2025},
-  note={Available at: https://github.com/hichipli/vetting-python}
-}
-```
-
-## License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## Support
-
-- 📚 Documentation: [README.md](https://github.com/hichipli/vetting-python#readme)
-- 🐛 Issues: [GitHub Issues](https://github.com/hichipli/vetting-python/issues)
-- 💬 Discussions: [GitHub Discussions](https://github.com/hichipli/vetting-python/discussions)
-- 🌐 Research Lab: [VIABLE Lab](https://www.viablelab.org/)
-- 📧 Contact: [Contact Form](https://www.viablelab.org/contact) or hli3@ufl.edu
-
-## Changelog
-
-### v0.1.0 (2025-07-31) - 🎉 PUBLISHED TO PYPI
-
-- ✅ **Published to PyPI**: [vetting-python](https://pypi.org/project/vetting-python/)
-- ✅ **Installation**: `pip install vetting-python`
-- ✅ Dual-LLM architecture implementation
-- ✅ OpenAI, Claude, and Gemini provider support
-- ✅ Educational vetting capabilities
-- ✅ Cost tracking and monitoring
-- ✅ Comprehensive configuration system
-- ✅ Safety feature integration
-- ✅ Example applications and documentation
-- ✅ Automated publishing workflow with GitHub Actions
-- ✅ Security and contribution guidelines
-
----
-
-Built with ❤️ for safer and more effective AI interactions in education and beyond.
+MIT — see [LICENSE](LICENSE). Questions and bugs: [GitHub Issues](https://github.com/hichipli/vetting-python/issues). Lab: [VIABLE Lab](https://www.viablelab.org/) · hli3@ufl.edu.

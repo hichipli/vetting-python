@@ -6,7 +6,7 @@ with sensible defaults and validation.
 """
 
 from typing import Optional, List, Dict, Any
-from ..core.models import VettingConfig, ModelConfig, ContextItem, ChatMessage
+from ..core.models import VettingConfig, ModelConfig, ContextItem
 
 
 class VettingConfigBuilder:

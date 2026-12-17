@@ -7,7 +7,6 @@ Updates version across all relevant files.
 import re
 import sys
 from pathlib import Path
-from typing import List, Tuple
 
 
 def update_version_in_file(file_path: Path, old_version: str, new_version: str) -> bool:
@@ -122,12 +121,12 @@ def main():
         for file_path in updated_files:
             print(f"  - {file_path}")
         
-        print(f"\nNext steps:")
-        print(f"1. Review changes: git diff")
+        print("\nNext steps:")
+        print("1. Review changes: git diff")
         print(f"2. Commit changes: git add -A && git commit -m 'Bump version to {new_version}'")
         print(f"3. Create tag: git tag v{new_version}")
-        print(f"4. Push: git push && git push --tags")
-        print(f"5. Create GitHub release or run workflow")
+        print("4. Push: git push && git push --tags")
+        print("5. Create GitHub release or run workflow")
     else:
         print("No files were updated")
 

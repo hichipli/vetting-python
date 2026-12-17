@@ -55,6 +55,7 @@ ruff check .
 pytest                                   # no network: scripted providers and a local HTTP server
 python -m build && twine check --strict dist/*   # packaging, metadata or README changes
 python docs/assets/make_architecture.py          # after editing the figure; commit the SVGs
+docker build -t vetting:dev .                    # Dockerfile or server changes
 ```
 
 When a provider or the verification loop changes, also run the live check against a real
@@ -67,6 +68,9 @@ python scripts/live_smoke_test.py --model openai/gpt-6-luna
 ## Layout
 
 - `vetting_python/client.py`: `Vetting`, the high-level entry point.
+- `vetting_python/profiles.py`: YAML/JSON config files of named profiles.
+- `vetting_python/server.py`: the OpenAI-compatible server (`vetting-cli serve`);
+  `vetting_python/batch.py`: JSONL batch runs (`vetting-cli batch`).
 - `vetting_python/core/`: data models (`models.py`) and the draft-verify-rewrite loop
   (`framework.py`), including every prompt.
 - `vetting_python/providers/`: OpenAI-compatible, Claude and Gemini providers; platform
@@ -76,6 +80,8 @@ python scripts/live_smoke_test.py --model openai/gpt-6-luna
   APIs, kept for compatibility.
 - `vetting_python/cli.py`, `vetting_python/examples/quickstart.py`, `notebooks/`,
   `docs/assets/` (figure and its generator), `scripts/live_smoke_test.py`, `tests/`.
+- `Dockerfile`, `deploy/` (example config, Docker Compose with Ollama, Slurm script) and
+  `docs/deployment.md`; keep them consistent with each other and with the CLI flags.
 
 ## Behavior that must not regress
 
@@ -93,6 +99,9 @@ Tests cover each of these; keep them passing and extend them with the change.
   retried.
 - **Keys** go in headers only: never in URLs, `repr()`, log lines, error messages or files
   the package writes.
+- **The server keeps the policy on the server**: drafts and verifier reasons are returned only
+  with `--include-trace`, provider errors reach clients as a generic 502, and a non-local
+  address requires `VETTING_SERVER_API_KEY`.
 - Python 3.9 stays supported.
 
 ## Models and prices

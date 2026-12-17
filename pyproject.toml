@@ -58,6 +58,7 @@ dev = [
     "black>=23.0.0",
     "isort>=5.12.0",
     "mypy>=1.0.0",
+    "ruff>=0.6.0",
     "pre-commit>=3.0.0",
     "build>=0.10.0",
     "twine>=4.0.0",
@@ -87,6 +88,14 @@ include = ["vetting_python*"]
 
 [tool.setuptools.package-data]
 vetting_python = ["py.typed"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py39"
+
+[tool.ruff.lint]
+# Errors only: syntax errors, undefined names, unused imports, broken f-strings.
+select = ["E9", "F"]
 
 [tool.black]
 line-length = 100

@@ -52,9 +52,7 @@ format:
 	isort vetting_python/ tests/
 
 lint:
-	black --check vetting_python/ tests/
-	isort --check-only vetting_python/ tests/
-	flake8 vetting_python/ tests/
+	ruff check .
 
 type-check:
 	mypy vetting_python/

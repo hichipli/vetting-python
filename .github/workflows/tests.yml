@@ -1,20 +1,46 @@
-name: Tests
+name: CI
 
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
+  lint:
+    name: Lint and figure check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install ruff
+      - name: Ruff
+        run: ruff check .
+      - name: Architecture figure matches its generator
+        run: |
+          python docs/assets/make_architecture.py
+          git diff --exit-code -- docs/assets
+
   test:
+    name: Tests (Python ${{ matrix.python-version }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          # Python 3.9 (the minimum supported) is not built for newer Ubuntu images.
+          # 3.9 is the oldest supported version; newer Ubuntu images no longer ship it.
           - { python-version: "3.9", os: ubuntu-24.04 }
-          - { python-version: "3.12", os: ubuntu-latest }
+          - { python-version: "3.11", os: ubuntu-latest }
+          - { python-version: "3.13", os: ubuntu-latest }
           - { python-version: "3.x", os: ubuntu-latest }
     steps:
       - uses: actions/checkout@v4
@@ -23,3 +49,36 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - run: python -m pip install -e . pytest pytest-asyncio
       - run: pytest
+
+  package:
+    name: Build and install package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install build twine
+      - name: Build sdist and wheel
+        run: python -m build
+      - name: Check metadata and README rendering
+        run: python -m twine check --strict dist/*
+      - name: Install the wheel in a clean environment
+        run: |
+          python -m venv /tmp/clean
+          /tmp/clean/bin/pip install dist/*.whl
+          cd /tmp && /tmp/clean/bin/python -c "import vetting_python as v; print(v.__version__)"
+          /tmp/clean/bin/vetting-cli version
+
+  ci-passed:
+    name: CI passed
+    if: always()
+    needs: [lint, test, package]
+    runs-on: ubuntu-latest
+    steps:
+      - name: All jobs succeeded
+        run: |
+          echo '${{ toJSON(needs) }}'
+          test "${{ needs.lint.result }}" = success
+          test "${{ needs.test.result }}" = success
+          test "${{ needs.package.result }}" = success

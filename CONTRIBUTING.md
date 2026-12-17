@@ -127,8 +127,8 @@ The unit tests use scripted providers and a local HTTP server and never call a r
 ### Python Style Guide
 
 - Follow PEP 8
-- Use Black for formatting (`make format`)
-- Use isort for import sorting
+- `make lint` runs `ruff check .`, the same check CI runs on every pull request
+- Use Black for formatting (`make format`) and isort for import sorting
 - Maximum line length: 100 characters
 
 ### Type Hints

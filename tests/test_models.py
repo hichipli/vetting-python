@@ -36,18 +36,18 @@ class TestModelConfig:
     def test_model_config_creation(self):
         """Test creating a ModelConfig object."""
         config = ModelConfig(
-            model_id="gpt-4o-mini",
+            model_id="gpt-6-luna",
             temperature=0.7,
             max_tokens=1024
         )
-        assert config.model_id == "gpt-4o-mini"
+        assert config.model_id == "gpt-6-luna"
         assert config.temperature == 0.7
         assert config.max_tokens == 1024
     
     def test_model_config_to_dict(self):
         """Test converting ModelConfig to dictionary."""
         config = ModelConfig(
-            model_id="gpt-4o-mini",
+            model_id="gpt-6-luna",
             temperature=0.7,
             max_tokens=1024,
             top_p=0.9
@@ -55,7 +55,7 @@ class TestModelConfig:
         
         config_dict = config.to_dict()
         expected = {
-            "model": "gpt-4o-mini",
+            "model": "gpt-6-luna",
             "temperature": 0.7,
             "max_tokens": 1024,
             "top_p": 0.9
@@ -120,7 +120,7 @@ class TestVettingConfig:
     
     def test_vetting_config_chat_mode(self):
         """Test creating a VettingConfig for chat mode."""
-        chat_model = ModelConfig(model_id="gpt-4o-mini")
+        chat_model = ModelConfig(model_id="gpt-6-luna")
         config = VettingConfig(
             mode="chat",
             chat_model=chat_model
@@ -132,8 +132,8 @@ class TestVettingConfig:
     
     def test_vetting_config_vetting_mode(self):
         """Test creating a VettingConfig for vetting mode."""
-        chat_model = ModelConfig(model_id="gpt-4o-mini")
-        verification_model = ModelConfig(model_id="gpt-4o-mini", temperature=0.1)
+        chat_model = ModelConfig(model_id="gpt-6-luna")
+        verification_model = ModelConfig(model_id="gpt-6-luna", temperature=0.1)
         
         config = VettingConfig(
             mode="vetting",
@@ -147,7 +147,7 @@ class TestVettingConfig:
     
     def test_vetting_config_auto_verification_model(self):
         """Test that VettingConfig auto-creates verification model in vetting mode."""
-        chat_model = ModelConfig(model_id="gpt-4o-mini", temperature=0.7)
+        chat_model = ModelConfig(model_id="gpt-6-luna", temperature=0.7)
         config = VettingConfig(
             mode="vetting",
             chat_model=chat_model
@@ -155,7 +155,7 @@ class TestVettingConfig:
         
         # Should auto-create verification model
         assert config.verification_model is not None
-        assert config.verification_model.model_id == "gpt-4o-mini"
+        assert config.verification_model.model_id == "gpt-6-luna"
         assert config.verification_model.temperature == 0.1  # Lower for verification
         assert config.verification_model.max_tokens == 512   # Fewer tokens for verification
 

@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "vetting-python"
-version = "0.1.0"
+version = "0.2.0"
 authors = [
     {name = "VETTING Research Team", email = "hli3@ufl.edu"},
 ]
-description = "A Python implementation of the VETTING (Verification and Evaluation Tool for Targeting Invalid Narrative Generation) framework for LLM safety and educational applications"
+description = "VETTING: dual-LLM runtime verification with policy isolation for educational AI (reference implementation)"
 readme = "README.md"
 license = {file = "LICENSE"}
-requires-python = ">=3.8"
+requires-python = ">=3.9"
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
@@ -20,11 +20,11 @@ classifiers = [
     "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.8",
     "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
     "Topic :: Education",
     "Topic :: Software Development :: Libraries :: Python Modules",
@@ -41,13 +41,12 @@ keywords = [
     "prompt-engineering",
     "educational-technology",
     "machine-learning",
-    "natural-language-processing"
+    "natural-language-processing",
+    "ollama",
+    "guardrails"
 ]
 dependencies = [
     "aiohttp>=3.8.0",
-    "dataclasses-json>=0.5.7",
-    "pydantic>=1.10.0",
-    "typing-extensions>=4.0.0",
 ]
 
 [project.optional-dependencies]
@@ -78,19 +77,20 @@ Documentation = "https://github.com/hichipli/vetting-python#readme"
 Repository = "https://github.com/hichipli/vetting-python.git"
 Issues = "https://github.com/hichipli/vetting-python/issues"
 Changelog = "https://github.com/hichipli/vetting-python/blob/main/CHANGELOG.md"
+Paper = "https://doi.org/10.1016/j.caeai.2026.100646"
 
 [project.scripts]
 vetting-cli = "vetting_python.cli:cli_main"
 
-[tool.setuptools]
-packages = ["vetting_python"]
+[tool.setuptools.packages.find]
+include = ["vetting_python*"]
 
 [tool.setuptools.package-data]
 vetting_python = ["py.typed"]
 
 [tool.black]
 line-length = 100
-target-version = ['py38', 'py39', 'py310', 'py311', 'py312']
+target-version = ['py39', 'py310', 'py311', 'py312', 'py313']
 include = '\.pyi?$'
 exclude = '''
 /(
@@ -118,7 +118,7 @@ use_parentheses = true
 ensure_newline_before_comments = true
 
 [tool.mypy]
-python_version = "3.8"
+python_version = "3.9"
 warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = true
@@ -133,7 +133,7 @@ warn_unreachable = true
 strict_equality = true
 
 [[tool.mypy.overrides]]
-module = ["aiohttp.*", "dataclasses_json.*"]
+module = ["aiohttp.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

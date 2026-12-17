@@ -1,86 +1,58 @@
 name: Publish to PyPI
 
+# Publishes when a GitHub release is published (tag vX.Y.Z must equal the package version).
+# Needs a PyPI trusted publisher for this repo/workflow/environment, and the `pypi`
+# environment must allow the release tag to deploy. See RELEASE_GUIDE.md.
 on:
   release:
     types: [published]
   workflow_dispatch:
-    inputs:
-      version:
-        description: 'Version to publish (leave empty for current version)'
-        required: false
-        type: string
 
-# Security: Only allow publishing from main branch
 concurrency:
   group: pypi-publish
   cancel-in-progress: false
 
 jobs:
   publish:
-    name: Publish to PyPI
+    name: Test, build and publish
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
-      id-token: write  # IMPORTANT: this permission is mandatory for trusted publishing
+      id-token: write  # trusted publishing
       contents: read
-    
+
     steps:
-    - name: Security check - Verify branch
-      run: |
-        if [ "${{ github.ref }}" != "refs/heads/main" ] && [ "${{ github.event_name }}" != "release" ]; then
-          echo "❌ Publishing is only allowed from main branch or releases"
-          exit 1
-        fi
-        echo "✅ Branch verification passed"
+      - name: Only from main or a release
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        run: echo "Publish from main or a release only" && exit 1
 
-    - name: Checkout code
-      uses: actions/checkout@v4
-      with:
-        fetch-depth: 0
+      - uses: actions/checkout@v4
 
-    - name: Set up Python
-      uses: actions/setup-python@v5
-      with:
-        python-version: '3.11'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
 
-    - name: Install build dependencies
-      run: |
-        python -m pip install --upgrade pip
-        python -m pip install build twine
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip build twine
+          python -m pip install -e . pytest pytest-asyncio
 
-    - name: Update version if specified
-      if: github.event.inputs.version != ''
-      run: |
-        # Update version in pyproject.toml
-        sed -i 's/version = "[^"]*"/version = "${{ github.event.inputs.version }}"/' pyproject.toml
-        echo "Updated version to ${{ github.event.inputs.version }}"
+      - name: Tests
+        run: pytest
 
-    - name: Build package
-      run: python -m build
+      - name: Tag matches package version
+        if: github.event_name == 'release'
+        run: |
+          version=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
+          test "v$version" = "${{ github.event.release.tag_name }}" || { echo "Tag ${{ github.event.release.tag_name }} != version $version"; exit 1; }
 
-    - name: Check distribution
-      run: python -m twine check dist/*
+      - name: Build
+        run: python -m build
 
-    - name: Publish to PyPI
-      uses: pypa/gh-action-pypi-publish@release/v1
-      with:
-        print-hash: true
-        verbose: true
+      - name: Check distribution
+        run: python -m twine check dist/*
 
-    - name: Create GitHub Release (if triggered by workflow_dispatch)
-      if: github.event_name == 'workflow_dispatch' && github.event.inputs.version != ''
-      uses: actions/create-release@v1
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      with:
-        tag_name: v${{ github.event.inputs.version }}
-        release_name: Release v${{ github.event.inputs.version }}
-        body: |
-          Release of vetting-python version ${{ github.event.inputs.version }}
-          
-          ## Installation
-          ```bash
-          pip install vetting-python==${{ github.event.inputs.version }}
-          ```
-        draft: false
-        prerelease: false
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          print-hash: true

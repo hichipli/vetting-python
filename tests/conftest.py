@@ -40,7 +40,7 @@ def sample_chat_messages():
 def sample_model_config():
     """Fixture providing a sample ModelConfig."""
     return ModelConfig(
-        model_id="gpt-4o-mini",
+        model_id="gpt-6-luna",
         temperature=0.7,
         max_tokens=1024,
         top_p=0.9
@@ -54,7 +54,7 @@ def sample_vetting_config(sample_model_config):
         mode="vetting",
         chat_model=sample_model_config,
         verification_model=ModelConfig(
-            model_id="gpt-4o-mini",
+            model_id="gpt-6-luna",
             temperature=0.1,
             max_tokens=512
         ),
@@ -94,8 +94,8 @@ def sample_vetting_response(sample_usage):
         verification_usage=Usage(prompt_tokens=50, completion_tokens=25, total_tokens=75),
         total_cost=0.0012,
         processing_time_ms=1500.0,
-        chat_model_used="gpt-4o-mini",
-        verification_model_used="gpt-4o-mini"
+        chat_model_used="gpt-6-luna",
+        verification_model_used="gpt-6-luna"
     )
 
 
@@ -133,7 +133,7 @@ def mock_openai_provider():
     
     provider.generate_response = mock_generate_response
     provider.calculate_cost = Mock(return_value=0.0015)
-    provider.get_model_aliases = Mock(return_value={"viable-3": "gpt-4o-mini"})
+    provider.get_model_aliases = Mock(return_value={"viable-3": "gpt-6-luna"})
     
     return provider
 
@@ -183,7 +183,7 @@ def temp_config_file(tmp_path):
             }
         },
         "default_provider": "openai",
-        "default_chat_model": "gpt-4o-mini",
+        "default_chat_model": "gpt-6-luna",
         "enable_safety_prefix": True
     }
     
@@ -197,7 +197,7 @@ def env_vars_openai():
     """Fixture that sets OpenAI environment variables for testing."""
     with patch.dict(os.environ, {
         'OPENAI_API_KEY': 'sk-test123456789',
-        'VETTING_DEFAULT_CHAT_MODEL': 'gpt-4o-mini',
+        'VETTING_DEFAULT_CHAT_MODEL': 'gpt-6-luna',
         'VETTING_DEFAULT_PROVIDER': 'openai',
         'VETTING_ENABLE_SAFETY_PREFIX': 'true'
     }):

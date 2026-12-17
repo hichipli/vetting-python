@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..core.models import ModelConfig, VettingConfig
-from ..providers import OpenAIProvider, ClaudeProvider, GeminiProvider
+from ..providers import create_provider, OPENAI_COMPATIBLE, PROVIDER_NAMES
 
 logger = logging.getLogger(__name__)
 
@@ -21,8 +21,8 @@ logger = logging.getLogger(__name__)
 @dataclass
 class ProviderConfig:
     """Configuration for a specific provider."""
-    provider_type: str  # "openai", "claude", "gemini"
-    api_key: str
+    provider_type: str  # "openai", "claude", "gemini", "ollama", "viable", ... (see PROVIDER_NAMES)
+    api_key: Optional[str] = None  # local servers (ollama, lmstudio, vllm) need none
     base_url: Optional[str] = None
     organization: Optional[str] = None  # For OpenAI
     timeout: int = 60
@@ -30,14 +30,15 @@ class ProviderConfig:
     
     def validate(self) -> bool:
         """Validate the provider configuration."""
-        if not self.api_key:
-            logger.error(f"API key is required for {self.provider_type} provider")
-            return False
-        
-        if self.provider_type not in ["openai", "claude", "gemini"]:
+        if self.provider_type not in PROVIDER_NAMES:
             logger.error(f"Unsupported provider type: {self.provider_type}")
             return False
-        
+
+        local = OPENAI_COMPATIBLE.get(self.provider_type, ("", "needs-key"))[1] is None
+        if not self.api_key and not local:
+            logger.error(f"API key is required for {self.provider_type} provider")
+            return False
+
         return True
 
 
@@ -54,8 +55,8 @@ class VettingSettings:
     providers: Dict[str, ProviderConfig] = field(default_factory=dict)
     
     # Default models
-    default_chat_model: str = "gpt-4o-mini"
-    default_verification_model: str = "gpt-4o-mini"
+    default_chat_model: str = "gpt-6-luna"
+    default_verification_model: str = "gpt-6-luna"
     default_provider: str = "openai"
     
     # Default generation parameters
@@ -110,7 +111,12 @@ class VettingSettings:
                 timeout=int(os.getenv("GOOGLE_TIMEOUT", "60")),
                 max_retries=int(os.getenv("GOOGLE_MAX_RETRIES", "3"))
             )
-        
+
+        # Other OpenAI-compatible platforms whose key is set (VIABLE_API_KEY, GROQ_API_KEY, ...)
+        for name, (_, env_var) in OPENAI_COMPATIBLE.items():
+            if env_var and name != "openai" and os.getenv(env_var):
+                settings.providers[name] = ProviderConfig(provider_type=name, api_key=os.getenv(env_var))
+
         # Load other settings from environment
         settings.default_chat_model = os.getenv("VETTING_DEFAULT_CHAT_MODEL", settings.default_chat_model)
         settings.default_verification_model = os.getenv("VETTING_DEFAULT_VERIFICATION_MODEL", settings.default_verification_model)
@@ -173,36 +179,17 @@ class VettingSettings:
         """Create and return a provider instance."""
         if provider_name not in self.providers:
             raise ValueError(f"Provider '{provider_name}' not configured")
-        
+
         config = self.providers[provider_name]
         if not config.validate():
             raise ValueError(f"Invalid configuration for provider '{provider_name}'")
-        
-        if config.provider_type == "openai":
-            return OpenAIProvider(
-                api_key=config.api_key,
-                base_url=config.base_url or "https://api.openai.com/v1",
-                max_retries=config.max_retries,
-                timeout=config.timeout,
-                organization=config.organization
-            )
-        elif config.provider_type == "claude":
-            return ClaudeProvider(
-                api_key=config.api_key,
-                base_url=config.base_url or "https://api.anthropic.com",
-                max_retries=config.max_retries,
-                timeout=config.timeout
-            )
-        elif config.provider_type == "gemini":
-            return GeminiProvider(
-                api_key=config.api_key,
-                base_url=config.base_url or "https://generativelanguage.googleapis.com",
-                max_retries=config.max_retries,
-                timeout=config.timeout
-            )
-        else:
-            raise ValueError(f"Unsupported provider type: {config.provider_type}")
-    
+
+        kwargs = {"max_retries": config.max_retries, "timeout": config.timeout}
+        if config.organization:
+            kwargs["organization"] = config.organization
+        return create_provider(config.provider_type, api_key=config.api_key,
+                               base_url=config.base_url, **kwargs)
+
     def create_default_vetting_config(
         self,
         mode: str = "vetting",
@@ -262,13 +249,13 @@ class VettingSettings:
         
         return True
     
-    def to_dict(self) -> Dict[str, Any]:
-        """Convert settings to dictionary format."""
+    def to_dict(self, include_secrets: bool = False) -> Dict[str, Any]:
+        """Convert settings to dictionary format. API keys are left out unless include_secrets."""
         return {
             "providers": {
                 name: {
                     "provider_type": config.provider_type,
-                    "api_key": config.api_key,
+                    "api_key": config.api_key if include_secrets else None,
                     "base_url": config.base_url,
                     "organization": config.organization,
                     "timeout": config.timeout,
@@ -292,7 +279,7 @@ class VettingSettings:
         }
     
     def save_to_file(self, file_path: Union[str, Path]):
-        """Save settings to a JSON file."""
+        """Save settings to a JSON file. API keys are not written; keep them in the environment."""
         file_path = Path(file_path)
         file_path.parent.mkdir(parents=True, exist_ok=True)
         

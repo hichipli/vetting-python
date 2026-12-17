@@ -20,7 +20,7 @@ class VettingConfigBuilder:
     def __init__(self):
         """Initialize the builder with default values."""
         self._mode = "vetting"
-        self._chat_model = ModelConfig(model_id="gpt-4o-mini", temperature=0.7, max_tokens=1024)
+        self._chat_model = ModelConfig(model_id="gpt-6-luna", temperature=0.7, max_tokens=1024)
         self._verification_model = None
         self._max_attempts = 3
         self._chat_system_prompt = None
@@ -67,7 +67,7 @@ class VettingConfigBuilder:
         Configure the chat model (LLM-A).
         
         Args:
-            model_id: Model identifier (e.g., "gpt-4o-mini", "claude-3-haiku")
+            model_id: Model identifier (e.g., "gpt-6-luna", "claude-haiku-5-5")
             temperature: Sampling temperature (0.0 to 2.0)
             max_tokens: Maximum tokens to generate
             top_p: Nucleus sampling parameter (optional)
@@ -271,7 +271,7 @@ class VettingConfigBuilder:
 
 # Convenience functions for quick setup
 def quick_chat_config(
-    model_id: str = "gpt-4o-mini",
+    model_id: str = "gpt-6-luna",
     temperature: float = 0.7,
     max_tokens: int = 1024
 ) -> VettingConfig:
@@ -293,7 +293,7 @@ def quick_chat_config(
 
 
 def quick_vetting_config(
-    chat_model_id: str = "gpt-4o-mini",
+    chat_model_id: str = "gpt-6-luna",
     verification_model_id: Optional[str] = None,
     max_attempts: int = 3
 ) -> VettingConfig:
@@ -321,7 +321,7 @@ def quick_vetting_config(
 
 def educational_vetting_config(
     questions_and_answers: List[Dict[str, Any]],
-    chat_model_id: str = "gpt-4o-mini",
+    chat_model_id: str = "gpt-6-luna",
     verification_model_id: Optional[str] = None
 ) -> VettingConfig:
     """

@@ -1,230 +1,162 @@
 """
-OpenAI provider implementation for the VETTING framework.
+OpenAI-compatible provider for the VETTING framework.
 
-This module provides integration with OpenAI's GPT models, including cost calculation
-and proper handling of the safety prefix system.
+Works with OpenAI and with any server that speaks the OpenAI Chat Completions API:
+VIABLE, Ollama, LM Studio, vLLM, OpenRouter, Groq, DeepSeek, Together, Mistral, xAI, ...
+Use ``create_provider("ollama")`` (or ``"ollama/llama3.2"`` in ``Vetting``) for presets.
 """
 
-import asyncio
 import logging
-from typing import List, Dict, Optional, Any, Tuple
-import json
-import aiohttp
-from ..core.models import ChatMessage, ModelConfig, Usage, Provider
+import os
+import re
+from urllib.parse import urlsplit
+from typing import List, Dict, Optional, Set, Tuple
+
+from ..core.models import ChatMessage, ModelConfig, Usage, Provider, ProviderError
+from ._common import post_with_param_fixes, estimate_cost
 
 logger = logging.getLogger(__name__)
 
+# Some local reasoning models put their chain of thought inline; never show it or verify it.
+_THINK_RE = re.compile(r"^\s*<think>.*?</think>\s*", re.DOTALL)
+
 
 class OpenAIProvider(Provider):
-    """Provider for OpenAI GPT models."""
-    
-    # Model pricing per 1M tokens (input, output) as of 2025-07-31
+    """Provider for OpenAI and OpenAI-compatible Chat Completions endpoints."""
+
+    # Price per 1M tokens (input, output) in USD, standard tier, prompts under 272K tokens
+    # (openai pricing page, 2026-12). Unlisted models report cost 0.0; add entries to track them.
     MODEL_PRICING = {
+        "gpt-6.3-astra": (8.0, 40.0),
+        "gpt-6.2-astra": (8.0, 40.0),
+        "gpt-6-astra": (10.0, 50.0),
+        "gpt-6.2-sol": (2.0, 10.0),
+        "gpt-6.1-sol": (2.0, 10.0),
+        "gpt-6-sol": (2.0, 10.0),
+        "gpt-6.1-terra": (1.0, 5.0),
+        "gpt-6-luna": (0.1, 0.5),
+        "gpt-5.6-sol": (5.0, 30.0),
+        "gpt-5.6-terra": (2.0, 12.0),
+        "gpt-5.6-luna": (0.2, 1.2),
+        "gpt-5.5": (5.0, 30.0),
+        "gpt-5.4": (2.5, 15.0),
+        "gpt-5.4-mini": (0.75, 4.5),
+        "gpt-5.4-nano": (0.2, 1.25),
+        # Shut down by OpenAI on 2027-01-14 (replacement: gpt-6-luna)
         "gpt-4.1": (2.0, 8.0),
-        "gpt-4.1-2025-04-14": (2.0, 8.0),
         "gpt-4.1-mini": (0.4, 1.6),
-        "gpt-4.1-mini-2025-04-14": (0.4, 1.6),
-        "gpt-4.1-nano": (0.1, 0.4),
-        "gpt-4.1-nano-2025-04-14": (0.1, 0.4),
         "gpt-4o": (2.5, 10.0),
-        "gpt-4o-2024-08-06": (2.5, 10.0),
         "gpt-4o-mini": (0.15, 0.6),
-        "gpt-4o-mini-2024-07-18": (0.15, 0.6),
+        # VIABLE aliases (VIABLE rates)
+        "viable-1": (2.0, 12.0),
+        "viable-2": (0.3, 2.5),
+        "viable-3": (0.1, 0.5),
     }
-    
-    # Model aliases
-    MODEL_ALIASES = {
-        "gpt-4o-latest": "gpt-4o",
-        "gpt-3.5": "gpt-3.5-turbo",
-    }
-    
+
+    MODEL_ALIASES: Dict[str, str] = {}
+
     def __init__(
         self,
-        api_key: str,
+        api_key: Optional[str] = None,
         base_url: str = "https://api.openai.com/v1",
         max_retries: int = 3,
         timeout: int = 60,
-        organization: Optional[str] = None
+        organization: Optional[str] = None,
+        name: str = "openai",
     ):
         """
-        Initialize OpenAI provider.
-        
         Args:
-            api_key: OpenAI API key
-            base_url: API base URL (for custom endpoints)
-            max_retries: Maximum number of retry attempts
+            api_key: API key. For api.openai.com defaults to $OPENAI_API_KEY.
+                     Local servers (Ollama, LM Studio, vLLM) need none.
+            base_url: API base URL ending in /v1 (or the server's equivalent)
+            max_retries: Retries for rate limits, server errors and network errors
             timeout: Request timeout in seconds
             organization: OpenAI organization ID (optional)
+            name: Label used in error messages and logs
         """
-        self.api_key = api_key
         self.base_url = base_url.rstrip("/")
+        if api_key is None and self.base_url == "https://api.openai.com/v1":
+            api_key = os.getenv("OPENAI_API_KEY")
+            if not api_key:
+                raise ValueError("No OpenAI API key: pass api_key=... or set OPENAI_API_KEY")
+        self.api_key = api_key
         self.max_retries = max_retries
         self.timeout = timeout
         self.organization = organization
-        
-        # Setup headers
-        self.headers = {
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {api_key}"
-        }
+        self.name = name
+        # Local servers (Ollama, LM Studio, vLLM) cost nothing per token.
+        self._local = urlsplit(self.base_url).hostname in ("localhost", "127.0.0.1", "::1")
+        self._param_fixes: Dict[str, Set[str]] = {}
+
+        self.headers = {"Content-Type": "application/json"}
+        if api_key:
+            self.headers["Authorization"] = f"Bearer {api_key}"
         if organization:
             self.headers["OpenAI-Organization"] = organization
-    
+
+    def __repr__(self) -> str:  # never show the key
+        return f"OpenAIProvider(name={self.name!r}, base_url={self.base_url!r})"
+
     async def generate_response(
         self,
         messages: List[ChatMessage],
         model_config: ModelConfig,
         system_prompt: Optional[str] = None
     ) -> Tuple[str, Usage, bool]:
-        """
-        Generate response using OpenAI API.
-        
-        Args:
-            messages: List of chat messages
-            model_config: Model configuration
-            system_prompt: Optional system prompt to prepend
-            
-        Returns:
-            Tuple of (response_content, usage, requires_attention)
-        """
-        # Resolve model alias
+        """Return (content, usage, flagged). flagged is True when the model refused."""
         model_id = self._resolve_model_alias(model_config.model_id)
-        
-        # Prepare messages for API
+
         api_messages = []
         if system_prompt:
             api_messages.append({"role": "system", "content": system_prompt})
-        
-        # Add conversation messages
-        api_messages.extend([msg.to_dict() for msg in messages])
-        
-        # Prepare request body
-        request_body = {
-            "model": model_id,
-            "messages": api_messages,
-            **model_config.to_dict()
-        }
-        # Remove the model key since we already set it above
-        request_body.pop("model", None)
-        request_body["model"] = model_id
-        
-        # Make API call with retries
-        for attempt in range(self.max_retries + 1):
-            try:
-                async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=self.timeout)) as session:
-                    async with session.post(
-                        f"{self.base_url}/chat/completions",
-                        headers=self.headers,
-                        json=request_body
-                    ) as response:
-                        
-                        if not response.ok:
-                            error_data = await response.json() if response.content_type == 'application/json' else {}
-                            error_msg = f"OpenAI API error ({response.status}): {error_data.get('error', {}).get('message', response.reason)}"
-                            
-                            # Handle specific error cases
-                            if response.status == 400 and error_data.get('error', {}).get('code') == 'context_length_exceeded':
-                                # Try to truncate context and retry
-                                if len(api_messages) > 10 and attempt < self.max_retries:
-                                    logger.warning(f"Context length exceeded, truncating messages for retry {attempt + 1}")
-                                    # Remove older messages but keep system prompt
-                                    system_messages = [msg for msg in api_messages if msg["role"] == "system"]
-                                    other_messages = [msg for msg in api_messages if msg["role"] != "system"]
-                                    if len(other_messages) > 10:
-                                        api_messages = system_messages + other_messages[-10:]  # Keep last 10 non-system messages
-                                        request_body["messages"] = api_messages
-                                        await asyncio.sleep(0.25)
-                                        continue
-                            
-                            # For 5xx errors or 429, retry with backoff
-                            if (response.status >= 500 or response.status == 429) and attempt < self.max_retries:
-                                wait_time = 2 ** attempt
-                                logger.warning(f"Retrying OpenAI request in {wait_time}s due to: {error_msg}")
-                                await asyncio.sleep(wait_time)
-                                continue
-                            
-                            raise Exception(error_msg)
-                        
-                        # Parse successful response
-                        data = await response.json()
-                        
-                        # Extract content and check for safety prefix
-                        content = data["choices"][0]["message"]["content"]
-                        requires_attention = False
-                        
-                        safety_prefix = "[REQUIRES_ATTENTION] "
-                        if content.startswith(safety_prefix):
-                            requires_attention = True
-                            content = content[len(safety_prefix):]
-                            logger.info("Safety prefix detected and removed from OpenAI response")
-                        
-                        # Extract usage information
-                        usage_data = data.get("usage", {})
-                        usage = Usage(
-                            prompt_tokens=usage_data.get("prompt_tokens", 0),
-                            completion_tokens=usage_data.get("completion_tokens", 0),
-                            total_tokens=usage_data.get("total_tokens", 0)
-                        )
-                        
-                        logger.debug(f"OpenAI response generated successfully with {usage.total_tokens} tokens")
-                        return content, usage, requires_attention
-                        
-            except Exception as e:
-                if attempt == self.max_retries:
-                    logger.error(f"OpenAI API failed after {self.max_retries + 1} attempts: {e}")
-                    raise Exception(f"Failed to get OpenAI response after {self.max_retries + 1} attempts: {str(e)}")
-                
-                wait_time = 2 ** attempt
-                logger.warning(f"OpenAI API attempt {attempt + 1} failed, retrying in {wait_time}s: {e}")
-                await asyncio.sleep(wait_time)
-        
-        raise Exception("Unexpected error in OpenAI provider")
-    
+        api_messages.extend(msg.to_dict() for msg in messages)
+
+        body = {**model_config.to_dict(), "model": model_id, "messages": api_messages}
+        data = await post_with_param_fixes(
+            self.name, model_id, self._param_fixes.setdefault(model_id, set()),
+            f"{self.base_url}/chat/completions", self.headers, body, self.timeout, self.max_retries,
+        )
+
+        try:
+            choice = data["choices"][0]
+        except (KeyError, IndexError, TypeError):
+            raise ProviderError(f"{self.name} returned an unexpected response: {str(data)[:200]}", self.name)
+        message = choice.get("message") or {}
+        content = _THINK_RE.sub("", message.get("content") or "")
+        refused = bool(message.get("refusal")) or choice.get("finish_reason") == "content_filter"
+
+        if not content.strip() and not refused:
+            if choice.get("finish_reason") == "length":
+                raise ProviderError(
+                    f"{self.name} model {model_id} used all max_tokens ({model_config.max_tokens}) "
+                    "before writing a reply. Reasoning models count thinking toward this "
+                    "budget: raise max_tokens.", self.name)
+            raise ProviderError(f"{self.name} model {model_id} returned an empty reply", self.name)
+
+        usage_data = data.get("usage") or {}
+        prompt_tokens = usage_data.get("prompt_tokens", 0)
+        completion_tokens = usage_data.get("completion_tokens", 0)
+        usage = Usage(
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            total_tokens=usage_data.get("total_tokens", prompt_tokens + completion_tokens),
+        )
+        return content, usage, refused
+
     def calculate_cost(self, model_id: str, usage: Usage) -> float:
-        """Calculate cost for OpenAI API usage."""
-        model_id = self._resolve_model_alias(model_id)
-        
-        if model_id not in self.MODEL_PRICING:
-            logger.warning(f"No pricing data for model {model_id}, using gpt-4o-mini pricing")
-            model_id = "gpt-4o-mini"
-        
-        input_price, output_price = self.MODEL_PRICING[model_id]
-        
-        # Calculate cost per 1M tokens
-        input_cost = (usage.prompt_tokens / 1000000) * input_price
-        output_cost = (usage.completion_tokens / 1000000) * output_price
-        
-        return input_cost + output_cost
-    
+        """Estimated cost in USD (0.0 for local servers and models without a price)."""
+        if self._local:
+            return 0.0
+        return estimate_cost(self.name, self.MODEL_PRICING,
+                             self._resolve_model_alias(model_id), usage)
+
     def get_model_aliases(self) -> Dict[str, str]:
         """Get mapping of model aliases to actual model IDs."""
         return self.MODEL_ALIASES.copy()
-    
+
     def _resolve_model_alias(self, model_id: str) -> str:
-        """Resolve model alias to actual model ID."""
         return self.MODEL_ALIASES.get(model_id, model_id)
-    
+
     def get_supported_models(self) -> List[str]:
-        """Get list of supported model IDs (including aliases)."""
+        """Models with built-in pricing (any model the endpoint serves will work)."""
         return list(self.MODEL_PRICING.keys()) + list(self.MODEL_ALIASES.keys())
-    
-    async def validate_api_key(self) -> bool:
-        """Validate the API key by making a test request."""
-        try:
-            # Make a minimal test request
-            test_messages = [{"role": "user", "content": "Hello"}]
-            
-            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as session:
-                async with session.post(
-                    f"{self.base_url}/chat/completions",
-                    headers=self.headers,
-                    json={
-                        "model": "gpt-3.5-turbo",
-                        "messages": test_messages,
-                        "max_tokens": 1
-                    }
-                ) as response:
-                    return response.status != 401
-        except Exception as e:
-            logger.error(f"API key validation failed: {e}")
-            return False

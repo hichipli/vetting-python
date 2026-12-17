@@ -36,8 +36,7 @@ help:
 	@echo "  docs-serve   Serve documentation locally"
 	@echo ""
 	@echo "Examples:"
-	@echo "  examples     Run example scripts"
-	@echo "  example-basic Run basic usage example"
+	@echo "  examples     Run the quickstart example"
 
 # Installation targets
 install:
@@ -95,15 +94,8 @@ docs-serve:
 
 # Example targets
 examples:
-	@echo "Running all examples..."
-	@echo "Note: Make sure you have API keys configured"
-	cd vetting_python/examples && python basic_usage.py
-	cd vetting_python/examples && python advanced_usage.py
-	cd vetting_python/examples && python integration_patterns.py
-
-example-basic:
-	@echo "Running basic usage example..."
-	cd vetting_python/examples && python basic_usage.py
+	@echo "Running the quickstart (set an API key, or VETTING_MODEL=ollama/<model>)..."
+	python -m vetting_python.examples.quickstart
 
 # Development setup verification
 check-env:
@@ -151,7 +143,7 @@ endif
 	@echo "Creating release $(VERSION)..."
 	python3 scripts/update_version.py $(VERSION)
 	git add -A
-	git commit -m "Bump version to $(VERSION)"
+	git commit -m "chore(release): bump version to $(VERSION)"
 	git tag v$(VERSION)
 	@echo "Release $(VERSION) created locally!"
 	@echo "Next steps:"

@@ -61,8 +61,8 @@ class TestVettingSettings:
     def test_settings_creation(self):
         """Test creating VettingSettings."""
         settings = VettingSettings()
-        assert settings.default_chat_model == "gpt-4o-mini"
-        assert settings.default_verification_model == "gpt-4o-mini"
+        assert settings.default_chat_model == "gpt-6-luna"
+        assert settings.default_verification_model == "gpt-6-luna"
         assert settings.default_provider == "openai"
         assert settings.enable_safety_prefix is True
     
@@ -153,8 +153,9 @@ class TestVettingSettings:
         
         assert "providers" in settings_dict
         assert "openai" in settings_dict["providers"]
-        assert settings_dict["providers"]["openai"]["api_key"] == "sk-test123"
-        assert settings_dict["default_chat_model"] == "gpt-4o-mini"
+        assert settings_dict["providers"]["openai"]["api_key"] is None  # never exported by default
+        assert settings.to_dict(include_secrets=True)["providers"]["openai"]["api_key"] == "sk-test123"
+        assert settings_dict["default_chat_model"] == "gpt-6-luna"
     
     def test_create_default_vetting_config(self):
         """Test creating default VettingConfig from settings."""
@@ -167,7 +168,7 @@ class TestVettingSettings:
         config = settings.create_default_vetting_config(mode="chat")
         
         assert config.mode == "chat"
-        assert config.chat_model.model_id == "gpt-4o-mini"
+        assert config.chat_model.model_id == "gpt-6-luna"
         assert config.verification_model is None
 
 
@@ -191,14 +192,14 @@ class TestVettingConfigBuilder:
         """Test building a vetting mode configuration."""
         config = (VettingConfigBuilder()
                   .vetting_mode()
-                  .chat_model("gpt-4o-mini")
-                  .verification_model("gpt-4o-mini", temperature=0.1)
+                  .chat_model("gpt-6-luna")
+                  .verification_model("gpt-6-luna", temperature=0.1)
                   .max_attempts(2)
                   .build())
         
         assert config.mode == "vetting"
-        assert config.chat_model.model_id == "gpt-4o-mini"
-        assert config.verification_model.model_id == "gpt-4o-mini"
+        assert config.chat_model.model_id == "gpt-6-luna"
+        assert config.verification_model.model_id == "gpt-6-luna"
         assert config.verification_model.temperature == 0.1
         assert config.max_attempts == 2
     
@@ -206,7 +207,7 @@ class TestVettingConfigBuilder:
         """Test adding context items with builder."""
         config = (VettingConfigBuilder()
                   .vetting_mode()
-                  .chat_model("gpt-4o-mini")
+                  .chat_model("gpt-6-luna")
                   .add_context_item(
                       question_text="What is 2+2?",
                       question_id="math_001", 
@@ -229,7 +230,7 @@ class TestVettingConfigBuilder:
         """Test setting session info with builder."""
         config = (VettingConfigBuilder()
                   .chat_mode()
-                  .chat_model("gpt-4o-mini")
+                  .chat_model("gpt-6-luna")
                   .session_info(session_id="session_123", user_id="user_456")
                   .build())
         
@@ -240,7 +241,7 @@ class TestVettingConfigBuilder:
         """Test configuring safety features with builder."""
         config = (VettingConfigBuilder()
                   .chat_mode()
-                  .chat_model("gpt-4o-mini")
+                  .chat_model("gpt-6-luna")
                   .safety_features(enable_safety_prefix=False, enable_educational_rules=False)
                   .build())
         
@@ -267,14 +268,14 @@ class TestQuickConfigFunctions:
     def test_quick_vetting_config(self):
         """Test quick_vetting_config function."""
         config = quick_vetting_config(
-            chat_model_id="gpt-4o-mini",
-            verification_model_id="gpt-4o-mini",
+            chat_model_id="gpt-6-luna",
+            verification_model_id="gpt-6-luna",
             max_attempts=2
         )
         
         assert config.mode == "vetting"
-        assert config.chat_model.model_id == "gpt-4o-mini"
-        assert config.verification_model.model_id == "gpt-4o-mini"
+        assert config.chat_model.model_id == "gpt-6-luna"
+        assert config.verification_model.model_id == "gpt-6-luna"
         assert config.max_attempts == 2
     
     def test_quick_vetting_config_default_verification(self):

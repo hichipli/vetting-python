@@ -169,8 +169,8 @@ class TestValidationUtils:
         """Test validating a valid VettingConfig."""
         config = VettingConfig(
             mode="vetting",
-            chat_model=ModelConfig(model_id="gpt-4o-mini", temperature=0.7),
-            verification_model=ModelConfig(model_id="gpt-4o-mini", temperature=0.1),
+            chat_model=ModelConfig(model_id="gpt-6-luna", temperature=0.7),
+            verification_model=ModelConfig(model_id="gpt-6-luna", temperature=0.1),
             max_attempts=3
         )
         
@@ -179,20 +179,14 @@ class TestValidationUtils:
         assert len(result["issues"]) == 0
     
     def test_validate_vetting_config_invalid_mode(self):
-        """Test validating VettingConfig with invalid mode."""
-        config = VettingConfig(
-            mode="invalid_mode",
-            chat_model=ModelConfig(model_id="gpt-4o-mini")
-        )
-        
-        result = ValidationUtils.validate_vetting_config(config)
-        assert result["valid"] is False
-        assert any("Invalid mode" in issue for issue in result["issues"])
+        """An invalid mode is rejected when the config is built."""
+        with pytest.raises(ValueError, match="mode"):
+            VettingConfig(mode="invalid_mode", chat_model=ModelConfig(model_id="gpt-6-luna"))
     
     def test_validate_model_config_valid(self):
         """Test validating a valid ModelConfig."""
         config = ModelConfig(
-            model_id="gpt-4o-mini",
+            model_id="gpt-6-luna",
             temperature=0.7,
             max_tokens=1024
         )
@@ -204,7 +198,7 @@ class TestValidationUtils:
     def test_validate_model_config_invalid_temperature(self):
         """Test validating ModelConfig with invalid temperature."""
         config = ModelConfig(
-            model_id="gpt-4o-mini",
+            model_id="gpt-6-luna",
             temperature=3.0,  # Invalid - should be <= 2.0
             max_tokens=1024
         )
@@ -216,7 +210,7 @@ class TestValidationUtils:
     def test_validate_model_config_invalid_max_tokens(self):
         """Test validating ModelConfig with invalid max_tokens."""
         config = ModelConfig(
-            model_id="gpt-4o-mini",
+            model_id="gpt-6-luna",
             temperature=0.7,
             max_tokens=0  # Invalid - should be > 0
         )
@@ -254,13 +248,13 @@ class TestValidationUtils:
     
     def test_validate_api_key_openai_valid(self):
         """Test validating valid OpenAI API key format."""
-        result = ValidationUtils.validate_api_key("sk-1234567890abcdef", "openai")
+        result = ValidationUtils.validate_api_key("sk-" + "a" * 48, "openai")
         assert result["valid"] is True
         assert len(result["issues"]) == 0
     
     def test_validate_api_key_openai_invalid_format(self):
         """Test validating OpenAI API key with invalid format."""
-        result = ValidationUtils.validate_api_key("invalid-key", "openai")
+        result = ValidationUtils.validate_api_key("invalid-key-" + "a" * 40, "openai")
         assert result["valid"] is True  # Still valid, just warnings
         assert len(result["warnings"]) > 0
         assert any("typically start with 'sk-'" in warning for warning in result["warnings"])
@@ -275,7 +269,7 @@ class TestValidationUtils:
         """Test validating API key that's too short."""
         result = ValidationUtils.validate_api_key("short", "openai")
         assert result["valid"] is False
-        assert "API key is too short" in result["issues"]
+        assert "API key is too short to be valid" in result["issues"]
     
     def test_validate_usage_valid(self):
         """Test validating valid Usage object."""

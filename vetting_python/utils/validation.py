@@ -24,10 +24,9 @@ class ValidationUtils:
     # Known model patterns for different providers
     PROVIDER_MODEL_PATTERNS = {
         "openai": [
-            r"gpt-3\.5-turbo.*",
-            r"gpt-4.*",
-            r"text-davinci.*",
-            r"viable-.*"  # Custom alias
+            r"gpt-.*",
+            r"o\d.*",
+            r"viable-.*"  # VIABLE aliases
         ],
         "claude": [
             r"claude-3.*",

@@ -55,12 +55,12 @@ class CostTracker:
     reporting and analysis capabilities.
     """
     
-    def __init__(self, enable_persistence: bool = True, storage_path: Optional[str] = None):
+    def __init__(self, enable_persistence: bool = False, storage_path: Optional[str] = None):
         """
         Initialize the cost tracker.
         
         Args:
-            enable_persistence: Whether to persist cost data to disk
+            enable_persistence: Whether to persist cost data (incl. session/user IDs) to disk
             storage_path: Path to store cost data (defaults to ~/.vetting/costs/)
         """
         self.enable_persistence = enable_persistence

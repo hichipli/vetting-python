@@ -5,6 +5,16 @@ All notable changes to the VETTING Python framework will be documented in this f
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- README: vector architecture figure (light/dark SVG, PNG on PyPI), restructured for
+  readers new to the project, results table from the paper, security model and limitations.
+- Repository: squash merges with conventional pull request titles; `AGENTS.md`, pull request
+  and issue templates, `SECURITY.md`, Dependabot for GitHub Actions.
+- CI: lint, tests on Python 3.9 to latest, package build and install checks, a single
+  `CI passed` check and a `PR conventions` check; actions pinned to commit SHAs.
+
 ## [0.2.0] - 2026-12-17
 
 Aligns the package with the published paper (Li, Zhang & Botelho, 2026,

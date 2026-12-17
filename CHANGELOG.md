@@ -5,13 +5,61 @@ All notable changes to the VETTING Python framework will be documented in this f
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-17
+
+Aligns the package with the published paper (Li, Zhang & Botelho, 2026,
+https://doi.org/10.1016/j.caeai.2026.100646) and with VETTING on the VIABLE API.
 
 ### Added
-- Automated PyPI publishing workflow with GitHub Actions
-- Comprehensive security and contribution guidelines
-- CODEOWNERS file for automatic code review requests
-- Version management scripts and Makefile commands
+- `Vetting`: one-object entry point. `Vetting("openai/gpt-6-luna", answer_key=..., policy=...)`,
+  then `.ask()` (sync, works in Jupyter/Colab) or `.ask_async()`.
+- Local and OpenAI-compatible platforms by name: `ollama`, `lmstudio`, `vllm`, `viable`,
+  `openrouter`, `groq`, `deepseek`, `together`, `mistral`, `xai` (`create_provider()`).
+- `on_fail="fallback" | "last_draft"`: when no draft passes, return the fallback message (default)
+  or the last draft marked `verification_passed=False`, for products where the conversation must go on.
+- `VettingResponse.explain()` (readable trace) and `VettingResponse.fallback_used`.
+- `ProviderError` / `VettingError` exceptions.
+- Plain-language `policy` mode (verifier criteria without an answer key), as in the classroom study.
+- Rejected `temperature` / `max_tokens` parameters (reasoning models) are dropped or renamed and retried.
+- Price tables for current OpenAI (`gpt-6-*`, `gpt-5.x`), Claude (`claude-*-5-5`, ...), Gemini
+  (`gemini-4-*`, `gemini-3.x`) models and VIABLE aliases; local servers report cost 0.
+- New Colab quickstart (`notebooks/vetting_quickstart.ipynb`), CLI rewrite (`--on-fail`), `CITATION.cff`.
+- `scripts/live_smoke_test.py`: release check against a real model.
+- GitHub Actions: tests on Python 3.9, 3.12 and latest for every PR; the publish workflow now runs
+  the tests and checks that the release tag matches the package version.
+
+### Changed
+- **Fail closed:** when no draft passes, `content` is `fallback_message` instead of the last
+  rejected draft. `on_fail="last_draft"` restores the old behavior.
+- **Errors raise:** provider failures raise `ProviderError` instead of returning `"Error: ..."` as content.
+- Drafts flagged `[REQUIRES_ATTENTION]` are verified too (the flag could be used to skip verification).
+- Verifier feedback goes into the chat model's system prompt, so Claude and Gemini see it on retries
+  (they previously dropped it and retried blind).
+- The verdict format is always appended, so a custom policy without an answer key works.
+- The verifier gets the draft inside `<response>` tags, marked as data. `**PASS**` / `PASS.` count as PASS.
+- HTTP: 4xx errors (bad key, unknown model) fail at once instead of retrying with backoff.
+- Gemini: API key sent in a header instead of the URL; `systemInstruction`; thinking tokens counted.
+- Claude: real model IDs and prices (`claude-haiku-5-5`, `claude-sonnet-5-5`, ...); refusals flagged.
+- `VettingConfig` accepts dicts for models and context items, and validates `mode` and `max_attempts`.
+- `VettingSettings.to_dict()` / `save_to_file()` no longer write API keys.
+- `CostTracker` no longer writes to `~/.vetting` unless `enable_persistence=True`.
+- Unknown models cost 0.0 (with a warning) instead of being priced as `gpt-4o-mini`.
+- Dependencies: only `aiohttp` (dropped unused `pydantic`, `dataclasses-json`, `typing-extensions`).
+- Default model in `VettingConfigBuilder`, `VettingSettings` and the CLI is `gpt-6-luna`
+  (OpenAI shuts down `gpt-4o`, `gpt-4o-mini`, `gpt-4.1`, `gpt-4.1-mini` on 2027-01-14).
+- Python 3.9+.
+
+### Removed
+- Provider `validate_api_key()` methods (they called retired models).
+- Old example scripts, replaced by `vetting_python/examples/quickstart.py`.
+- Root-level manual test scripts (`test_real_api.py`, ...) and the one-off 0.1.0 reports
+  (`VERSION_INFO.md`, `PYPI_RELEASE_REPORT.md`, `TESTING_REPORT.md`); see this changelog instead.
+- Aliases that pointed at retired or non-existent model IDs.
+
+### Fixed
+- `VettingConfig(chat_model={...})` (used in the README and CLI) crashed.
+- The CLI `chat` command crashed; `cost-summary` (always empty) was removed.
+- `datetime.utcnow()` deprecation warning.
 
 ## [0.1.0] - 2025-07-31
 

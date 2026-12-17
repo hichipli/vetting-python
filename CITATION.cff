@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite the paper below."
+title: "vetting-python: reference implementation of the VETTING framework"
+repository-code: "https://github.com/hichipli/vetting-python"
+license: MIT
+version: 0.2.0
+authors:
+  - name: "VIABLE Lab, University of Florida"
+preferred-citation:
+  type: article
+  title: "VETTING: A dual-LLM framework for in-loop safety verification via policy isolation in educational AI"
+  authors:
+    - family-names: Li
+      given-names: Hongming
+      orcid: "https://orcid.org/0000-0002-6024-677X"
+    - family-names: Zhang
+      given-names: Shan
+      orcid: "https://orcid.org/0009-0003-3532-0661"
+    - family-names: Botelho
+      given-names: Anthony F.
+      orcid: "https://orcid.org/0000-0002-7373-4959"
+  journal: "Computers and Education: Artificial Intelligence"
+  volume: 11
+  start: 100646
+  year: 2026
+  doi: "10.1016/j.caeai.2026.100646"

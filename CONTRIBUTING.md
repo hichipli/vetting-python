@@ -10,7 +10,7 @@ This project adheres to a code of conduct. By participating, you are expected to
 
 ### Prerequisites
 
-- Python 3.8 or higher
+- Python 3.9 or higher
 - Git
 - GitHub account
 
@@ -93,7 +93,13 @@ make test-cov
 
 # Run specific test file
 pytest tests/test_specific.py
+
+# Against a real model (costs a few cents; needs the provider's API key)
+python scripts/live_smoke_test.py --model openai/gpt-6-luna
+python scripts/live_smoke_test.py --model ollama/llama3.2
 ```
+
+The unit tests use scripted providers and a local HTTP server and never call a real API.
 
 ### Writing Tests
 
@@ -113,7 +119,7 @@ pytest tests/test_specific.py
 ### README and Docs
 
 - Update README.md if adding new features
-- Add examples for new functionality
+- Update `vetting_python/examples/quickstart.py` or `notebooks/vetting_quickstart.ipynb` when usage changes
 - Update CHANGELOG.md for significant changes
 
 ## 🔍 Code Style

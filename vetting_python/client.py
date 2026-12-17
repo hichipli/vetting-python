@@ -94,6 +94,22 @@ class Vetting:
         return (f"Vetting(chat={c.chat_model.model_id!r}, verifier={verifier!r}, "
                 f"answer_key_items={len(c.context_items or [])}, policy={bool(c.verification_system_prompt)})")
 
+    @classmethod
+    def from_config(cls, path: str, profile: Optional[str] = None) -> "Vetting":
+        """
+        Build from a profile in a YAML or JSON config file (see ``vetting_python.profiles``).
+        ``profile`` may be omitted when the file defines only one.
+        """
+        from .profiles import build_vetting, load_config
+        profiles = load_config(path)["profiles"]
+        if profile is None:
+            if len(profiles) != 1:
+                raise ValueError(f"{path} defines several profiles; pick one of: {', '.join(profiles)}")
+            profile = next(iter(profiles))
+        if profile not in profiles:
+            raise ValueError(f"No profile {profile!r} in {path}; available: {', '.join(profiles)}")
+        return build_vetting(profiles[profile])
+
     async def ask_async(
         self, message: Union[MessageLike, Sequence[MessageLike]],
         history: Optional[Sequence[MessageLike]] = None,

@@ -37,7 +37,7 @@ from .core.models import (
 from .providers import OpenAIProvider, ClaudeProvider, GeminiProvider, create_provider
 from .config import VettingSettings, VettingConfigBuilder
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 __author__ = "VETTING Research Team"
 __email__ = "hli3@ufl.edu"
 

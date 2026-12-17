@@ -1,0 +1,35 @@
+# A private VETTING server with a local model: nothing leaves this machine.
+#
+#   cd deploy && cp .env.example .env        # then set VETTING_SERVER_API_KEY
+#   docker compose up -d
+#   docker compose exec ollama ollama pull llama3.2
+#   curl http://localhost:8000/v1/models -H "Authorization: Bearer <your key>"
+#
+# Point any OpenAI-compatible app at http://<this machine>:8000/v1 with that key.
+# For hosted models instead, set chat: in vetting.yaml (e.g. openai/gpt-6-luna), add the
+# provider's key below, and remove the ollama service.
+
+services:
+  vetting:
+    image: ghcr.io/hichipli/vetting-python:latest   # or `build: ..` to build this checkout
+    ports:
+      - "8000:8000"
+    environment:
+      VETTING_SERVER_API_KEY: ${VETTING_SERVER_API_KEY:?set VETTING_SERVER_API_KEY in .env}
+      OLLAMA_BASE_URL: http://ollama:11434/v1
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      VIABLE_API_KEY: ${VIABLE_API_KEY:-}
+    volumes:
+      - ./vetting.yaml:/config/vetting.yaml:ro
+    depends_on:
+      - ollama
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest   # GPU setup: https://docs.ollama.com/docker
+    volumes:
+      - ollama:/root/.ollama
+    restart: unless-stopped
+
+volumes:
+  ollama:

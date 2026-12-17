@@ -22,9 +22,11 @@ How to publish a new version of `vetting-python` to PyPI.
 5. **Merge** the release PR into `main` (the Tests workflow must pass).
 6. **Release.** Create a GitHub release with tag `vX.Y.Z` on `main` and the changelog entry
    as its notes. The `Publish to PyPI` workflow runs the tests, checks that the tag matches
-   the package version, builds and publishes.
+   the package version, builds and publishes, then pushes the server image to
+   `ghcr.io/hichipli/vetting-python` (`X.Y.Z`, `X.Y`, `latest`; amd64 and arm64).
 7. **Verify.** `pip install -U vetting-python==X.Y.Z` in a fresh environment and run the
-   quickstart.
+   quickstart; `docker run --rm ghcr.io/hichipli/vetting-python:X.Y.Z version`. The PyPI page
+   shows the README of the release, so README changes reach PyPI only with a new version.
 
 ## One-time setup for automatic publishing
 
@@ -33,6 +35,8 @@ How to publish a new version of `vetting-python` to PyPI.
 - **GitHub environment `pypi`** (Settings → Environments): the deployment rule must allow
   the release tag, for example a custom rule allowing the tag pattern `v*`. A rule that
   only allows protected branches blocks tag-triggered releases.
+- **Container package** (github.com/hichipli?tab=packages → vetting-python → Package settings):
+  public, so `docker pull` and `apptainer pull` work without signing in.
 
 ## Manual fallback
 

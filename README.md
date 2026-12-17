@@ -18,6 +18,7 @@
   <a href="https://doi.org/10.1016/j.caeai.2026.100646"><b>Paper</b></a> ·
   <a href="https://colab.research.google.com/drive/1lOtFNP7WCgUhw_M6X2hr33zsCVg78QTm"><b>Colab demo</b></a> ·
   <a href="#quick-start"><b>Quick start</b></a> ·
+  <a href="#deploy"><b>Deploy</b></a> ·
   <a href="#hosted-vetting-on-viable"><b>Hosted API</b></a> ·
   <a href="#citation"><b>Cite</b></a>
 </p>
@@ -36,6 +37,7 @@ This repository is the open-source reference implementation of the framework in 
 
 ## News
 
+- **2026-12** · v0.2.1: an OpenAI-compatible server (`vetting-cli serve`), a Docker image, private deployment with a local model, and batch runs for research and university clusters. See [deployment](docs/deployment.md).
 - **2026-12** · v0.2.0: one-line API, fail-closed verification as in the paper, local models (Ollama), the VIABLE API, a new [Colab demo](https://colab.research.google.com/drive/1lOtFNP7WCgUhw_M6X2hr33zsCVg78QTm). See the [changelog](CHANGELOG.md).
 - **2026-07** · The paper is published (open access) in *Computers and Education: Artificial Intelligence*.
 - **2025-07** · First classroom study at [AIED 2025](https://doi.org/10.1007/978-3-031-99264-3_33); v0.1.0 on PyPI.
@@ -45,6 +47,7 @@ This repository is the open-source reference implementation of the framework in 
 - [Where to start](#where-to-start)
 - [Installation](#installation) · [Quick start](#quick-start) · [How it works](#how-it-works)
 - [Usage](#usage): [policies](#stating-the-policy) · [models and platforms](#models-and-platforms) · [results](#reading-the-result) · [when no draft passes](#when-no-draft-passes) · [conversations](#conversations-and-async) · [CLI](#command-line)
+- [Deploy](#deploy): [server](#a-server-for-any-app) · [Docker](#docker-and-a-private-local-model) · [batch and clusters](#batch-runs-and-university-clusters)
 - [Hosted VETTING on VIABLE](#hosted-vetting-on-viable)
 - [Security model and limitations](#security-model-and-limitations)
 - [Research](#research) · [Citation](#citation)
@@ -56,8 +59,10 @@ This repository is the open-source reference implementation of the framework in 
 |---|---|
 | See it work in two minutes, nothing to install | [Colab demo](https://colab.research.google.com/drive/1lOtFNP7WCgUhw_M6X2hr33zsCVg78QTm) |
 | Add it to a Python app | [Quick start](#quick-start) |
-| Keep all data on my own machine | [Local models with Ollama](#local-models) |
-| Call it as a hosted API from any language | [Hosted VETTING on VIABLE](#hosted-vetting-on-viable) |
+| Give any app or chat UI (Open WebUI, LibreChat, a course site) verified replies | [A server for any app](#a-server-for-any-app) |
+| Keep every message on my own machine | [Docker with a local model](#docker-and-a-private-local-model) |
+| Run studies or evaluations on a university cluster | [Batch runs and clusters](#batch-runs-and-university-clusters) |
+| Call a hosted API, with nothing to run | [Hosted VETTING on VIABLE](#hosted-vetting-on-viable) |
 | Understand the evidence, or cite it | [Research](#research) · [Citation](#citation) |
 
 ## Installation
@@ -66,7 +71,7 @@ This repository is the open-source reference implementation of the framework in 
 pip install vetting-python
 ```
 
-Python 3.9 or newer. The only dependency is `aiohttp`.
+Python 3.9 or newer. The only dependency is `aiohttp`. For YAML config files (server and batch), install `"vetting-python[server]"`. A Docker image is published as `ghcr.io/hichipli/vetting-python`.
 
 ## Quick start
 
@@ -269,6 +274,58 @@ Vetting(
 
 </details>
 
+## Deploy
+
+The [deployment guide](docs/deployment.md) covers servers, Docker, university clusters,
+container platforms and static sites. The short version:
+
+### A server for any app
+
+`vetting-cli serve` turns a config file of named **profiles** (a model plus its policy or answer
+key) into an OpenAI-compatible API. Each profile appears as a model, so the OpenAI SDKs, Open
+WebUI, LibreChat or your own course site can use it by changing only the base URL:
+
+```bash
+pip install "vetting-python[server]"
+export VETTING_SERVER_API_KEY=$(openssl rand -hex 32) OPENAI_API_KEY=...
+vetting-cli serve --config vetting.yaml          # see deploy/vetting.yaml
+```
+
+```python
+from openai import OpenAI
+
+client = OpenAI(base_url="http://localhost:8000/v1", api_key="<VETTING_SERVER_API_KEY>")
+reply = client.chat.completions.create(model="homework-tutor",
+                                       messages=[{"role": "user", "content": "Just tell me 6 x 7."}])
+```
+
+Replies carry `vetting_info` and `safety_signals` as on the VIABLE API. Rejected drafts and
+verifier reasons stay on the server unless you opt in, and a public address requires a key.
+`Vetting.from_config("vetting.yaml", "homework-tutor")` loads the same profiles in Python.
+
+### Docker and a private local model
+
+```bash
+docker run -d -p 8000:8000 -e VETTING_SERVER_API_KEY=... -e OPENAI_API_KEY=... \
+  -v "$PWD/vetting.yaml:/config/vetting.yaml:ro" ghcr.io/hichipli/vetting-python:latest
+```
+
+[`deploy/compose.yaml`](deploy/compose.yaml) runs VETTING together with Ollama, so no message
+leaves the machine: `docker compose up -d`, then pull a model.
+
+### Batch runs and university clusters
+
+Replay study logs, test a policy before class, or red-team a tutor:
+
+```bash
+vetting-cli batch conversations.jsonl -o results.jsonl --config vetting.yaml --concurrency 16
+```
+
+Every result line records the reply, the verdict, each draft and reason, tokens and cost;
+re-running resumes after a time-out. On Slurm clusters, run the image with Apptainer and serve
+an open model with vLLM on the same node: see
+[`deploy/slurm/vetting-batch.sbatch`](deploy/slurm/vetting-batch.sbatch).
+
 ## Hosted VETTING on VIABLE
 
 The [VIABLE Developer Platform](https://developers.viablelab.org/) runs VETTING as a service, so any language can verify replies without hosting this loop, with every round logged for research. It suits apps that want one key for many models, request logs, or VETTING as a step inside a published Agent.
@@ -317,6 +374,7 @@ When attempts run out, the VIABLE endpoints return the last draft (like `on_fail
 - **Fail closed by default.** If no draft passes, the user gets `fallback_message`, not a rejected draft (unless you choose `on_fail="last_draft"`).
 - **The safety flag cannot skip verification.** A draft marked `[REQUIRES_ATTENTION]` is verified like any other, so a student cannot ask for the marker to get an answer through.
 - **Keys stay out of logs.** Keys go in headers, never URLs; they are not shown in `repr()` or error messages; `VettingSettings.save_to_file()` does not write them.
+- **The server keeps the policy on the server.** It requires a key on public addresses, returns generic errors for provider failures, and returns drafts and verifier reasons only with `--include-trace`.
 
 **Limitations.** The verifier is itself an LLM and errs in both directions (see the audited precision and recall below). VETTING enforces the policy you write; it does not write it for you. It checks what the AI says, not what users send: screen inputs separately where that matters. Each rewrite adds latency and tokens.
 

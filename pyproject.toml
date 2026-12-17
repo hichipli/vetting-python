@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "vetting-python"
-version = "0.2.0"
+version = "0.2.1"
 authors = [
     {name = "VETTING Research Team", email = "hli3@ufl.edu"},
 ]
@@ -43,7 +43,9 @@ keywords = [
     "machine-learning",
     "natural-language-processing",
     "ollama",
-    "guardrails"
+    "guardrails",
+    "openai-compatible",
+    "docker"
 ]
 dependencies = [
     "aiohttp>=3.8.0",
@@ -51,6 +53,7 @@ dependencies = [
 
 [project.optional-dependencies]
 yaml = ["PyYAML>=6.0"]
+server = ["PyYAML>=6.0"]  # YAML config files for `vetting-cli serve` / `batch`
 dev = [
     "pytest>=7.0.0",
     "pytest-asyncio>=0.21.0",
@@ -69,7 +72,7 @@ docs = [
     "myst-parser>=1.0.0",
 ]
 all = [
-    "vetting-python[yaml,dev,docs]"
+    "vetting-python[yaml,server,dev,docs]"
 ]
 
 [project.urls]

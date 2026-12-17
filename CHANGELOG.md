@@ -5,15 +5,34 @@ All notable changes to the VETTING Python framework will be documented in this f
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.2.1] - 2026-12-17
+
+Ways to run VETTING beyond a Python import: a server for any app, a Docker image, and batch
+runs for research and clusters. The library API is unchanged.
+
+### Added
+- `vetting-cli serve`: an OpenAI-compatible server (`/v1/chat/completions` with streaming,
+  `/v1/models`, `/healthz`). Each profile in a config file is a model; replies add
+  `vetting_info` and `safety_signals` like the VIABLE API. API key required on non-local
+  addresses; drafts and verifier reasons returned only with `--include-trace`; provider errors
+  become generic 502s; optional JSONL audit log and CORS allow-list.
+- `vetting-cli batch`: JSONL in, JSONL out, with concurrency, per-line errors and resume.
+- Config files of named profiles (YAML or JSON) and `Vetting.from_config()`.
+- Provider addresses and optional keys from `<NAME>_BASE_URL` / `<NAME>_API_KEY`
+  (e.g. `OLLAMA_BASE_URL`, `VLLM_BASE_URL`, `VLLM_API_KEY`).
+- Docker image `ghcr.io/hichipli/vetting-python` (non-root, health check, amd64 and arm64),
+  Docker Compose with Ollama for a fully local server, a Slurm + Apptainer + vLLM batch script,
+  and a deployment guide (`docs/deployment.md`).
+- `server` extra (`pip install "vetting-python[server]"`) for YAML config files.
 
 ### Changed
 - README: vector architecture figure (light/dark SVG, PNG on PyPI), restructured for
-  readers new to the project, results table from the paper, security model and limitations.
+  readers new to the project, results table from the paper, deployment overview, security
+  model and limitations.
 - Repository: squash merges with conventional pull request titles; `AGENTS.md`, pull request
   and issue templates, `SECURITY.md`, Dependabot for GitHub Actions.
-- CI: lint, tests on Python 3.9 to latest, package build and install checks, a single
-  `CI passed` check and a `PR conventions` check; actions pinned to commit SHAs.
+- CI: lint, tests on Python 3.9 to latest, package build and install checks, a Docker image
+  check, a single `CI passed` check and a `PR conventions` check; actions pinned to commit SHAs.
 
 ## [0.2.0] - 2026-12-17
 

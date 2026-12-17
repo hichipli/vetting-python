@@ -1,0 +1,8 @@
+*
+!pyproject.toml
+!setup.py
+!README.md
+!LICENSE
+!MANIFEST.in
+!vetting_python/
+**/__pycache__

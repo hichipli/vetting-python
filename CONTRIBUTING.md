@@ -28,9 +28,10 @@ This project adheres to a code of conduct. By participating, you are expected to
    make dev-install
    ```
 
-4. **Create a feature branch**:
+4. **Create a branch** named `type/short-kebab-case-description`
+   (`feat`, `fix`, `docs`, `refactor`, `test`, `perf`, `style`, `chore`, `ci`, `build`, `revert`):
    ```bash
-   git checkout -b feature/your-feature-name
+   git checkout -b fix/gemini-empty-reply
    ```
 
 ## 📝 Development Workflow
@@ -50,35 +51,31 @@ This project adheres to a code of conduct. By participating, you are expected to
 4. **Commit your changes**:
    ```bash
    git add .
-   git commit -m "Add: brief description of your changes"
+   git commit -m "fix(providers): retry gemini rate limits"
    ```
 
 ### Commit Message Format
 
-Use clear, descriptive commit messages:
-- `Add: new feature or functionality`
-- `Fix: bug fixes`
-- `Update: changes to existing features`
-- `Docs: documentation changes`
-- `Test: adding or updating tests`
+Commit subjects and pull request titles use `type(scope): subject` with the branch types
+above and a lowercase kebab-case scope (`core`, `client`, `providers`, `cli`, `config`,
+`notebook`, `readme`, `ci`, `deps`, `release`). The `PR conventions` check validates the
+title, branch name and commit subjects.
 
 ### Pull Request Process
 
 1. **Push to your fork**:
    ```bash
-   git push origin feature/your-feature-name
+   git push origin fix/gemini-empty-reply
    ```
 
-2. **Create a Pull Request** on GitHub with:
-   - Clear title and description
-   - Reference any related issues
-   - Include screenshots if UI changes
-   - Add tests for new features
+2. **Create a Pull Request** using the template (Summary, Validation, Risk and rollout).
+   Reference related issues and add tests for new behavior.
 
-3. **Code Review Process**:
-   - All PRs require review from maintainers
-   - Address any feedback promptly
-   - Ensure all checks pass
+3. **Merging**:
+   - The `CI passed` and `PR conventions` checks must pass
+   - Pull requests are squash-merged: the title becomes the commit subject on `main`
+     (with `(#NN)`), and the description becomes the commit message
+   - Maintainers review and merge; address feedback by pushing to the same branch
 
 ## 🧪 Testing
 
@@ -192,9 +189,9 @@ Include:
 
 ### Communication Channels
 
-- **GitHub Issues**: Bug reports and feature requests
-- **GitHub Discussions**: General questions and discussions
-- **Email**: hli3@ufl.edu for security issues or urgent matters
+- **GitHub Issues**: bug reports, feature requests and questions
+- **Security**: report privately as described in [SECURITY.md](SECURITY.md)
+- **Email**: hli3@ufl.edu
 
 ### Before Asking for Help
 

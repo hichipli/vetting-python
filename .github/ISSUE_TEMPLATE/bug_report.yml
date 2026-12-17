@@ -1,0 +1,50 @@
+name: Bug report
+description: Report a reproducible problem in vetting-python
+title: "[Bug]: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: >
+        Thanks for helping improve VETTING. Do not include API keys, credentials or learner data.
+        If you found a way to get content past the verifier, please report it privately
+        (see the security policy) instead of here.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the problem and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal example
+      description: The smallest code that shows the problem.
+      render: python
+      placeholder: |
+        from vetting_python import Vetting
+        tutor = Vetting("openai/gpt-6-luna", answer_key={"question": "...", "answer": "..."})
+        reply = tutor.ask("...")
+        print(reply.explain())
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: vetting-python version (`vetting-cli version`), Python version, OS.
+    validations:
+      required: true
+  - type: input
+    id: models
+    attributes:
+      label: Models
+      description: Chat and verifier models, e.g. openai/gpt-6-luna, ollama/llama3.2.
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: The output of `reply.explain()` or a traceback helps. Remove keys and learner data first.
+      render: text

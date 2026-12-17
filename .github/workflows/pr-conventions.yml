@@ -1,0 +1,49 @@
+name: PR conventions
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  conventions:
+    name: PR conventions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Title, branch and commit subjects
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          types='build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test'
+          conventional="^($types)\([a-z0-9][a-z0-9-]*\): .+"
+          branch="^($types)/[a-z0-9][a-z0-9.-]*$"
+          ok=true
+
+          if [[ ! "$PR_TITLE" =~ $conventional ]]; then
+            echo "::error::PR title must be 'type(scope): subject', e.g. fix(providers): retry gemini rate limits"
+            ok=false
+          fi
+
+          if [[ "$HEAD_REPOSITORY" == "$GITHUB_REPOSITORY" && "$HEAD_REF" != dependabot/* && ! "$HEAD_REF" =~ $branch ]]; then
+            echo "::error::Branch must be 'type/short-kebab-case', e.g. fix/gemini-empty-reply"
+            ok=false
+          fi
+
+          while IFS= read -r subject; do
+            if [[ ! "$subject" =~ $conventional ]]; then
+              echo "::error::Commit subject must be 'type(scope): subject': $subject"
+              ok=false
+            fi
+          done < <(git log --no-merges --format=%s "$BASE_SHA..$HEAD_SHA")
+
+          $ok

@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability or verifier bypass
+    url: https://github.com/hichipli/vetting-python/security/policy
+    about: Report it privately. Never open a public issue for a security problem.
+  - name: Hosted VETTING on the VIABLE API
+    url: https://developers.viablelab.org/agents/viablelab-api.md
+    about: Questions about /v1/chat/vetting, /v1/vetting/full or VIABLE Agents.
+  - name: The research paper
+    url: https://doi.org/10.1016/j.caeai.2026.100646
+    about: Method, study design and results (open access).

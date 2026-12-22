@@ -3,7 +3,7 @@ message: "If you use this software, please cite the paper below."
 title: "vetting-python: reference implementation of the VETTING framework"
 repository-code: "https://github.com/hichipli/vetting-python"
 license: MIT
-version: 0.2.1
+version: 0.2.2
 authors:
   - name: "VIABLE Lab, University of Florida"
 preferred-citation:

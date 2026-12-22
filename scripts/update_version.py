@@ -21,7 +21,7 @@ def update_version_in_file(file_path: Path, old_version: str, new_version: str) 
     if file_path.name == 'pyproject.toml':
         # Update version in pyproject.toml
         content = re.sub(
-            r'version = "[^"]*"',
+            r'(?m)^version = "[^"]*"',
             f'version = "{new_version}"',
             content
         )
@@ -75,7 +75,7 @@ def get_current_version() -> str:
         sys.exit(1)
     
     content = pyproject_path.read_text()
-    version_match = re.search(r'version = "([^"]*)"', content)
+    version_match = re.search(r'(?m)^version = "([^"]*)"', content)
     if not version_match:
         print("Error: Could not find version in pyproject.toml")
         sys.exit(1)

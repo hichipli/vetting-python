@@ -140,7 +140,7 @@ students pick "homework-tutor" like any other model.
 
 ## Docker
 
-The image `ghcr.io/hichipli/vetting-python` (tags: `latest`, `0.2`, `0.2.1`, ...) runs the server
+The image `ghcr.io/hichipli/vetting-python` (tags: `latest`, `0.2`, `0.2.2`, ...) runs the server
 as a non-root user on port 8000 and reads `/config/vetting.yaml`:
 
 ```bash
@@ -203,13 +203,29 @@ its verdict and reason, usage, cost and latency, or an `error`. Lines are writte
 Running the same command again skips ids that already succeeded, so a job stopped by a time
 limit continues where it left off; failed ids are retried. The summary goes to stderr.
 
+Use stable ids and one output file per experiment with one writer at a time. Without explicit
+ids, the line numbers become ids. A successful row from 0.2.2 or later has a `resume_key`
+derived from the request, history, resolved profile name and, for built-in Vetting clients,
+the model settings, policy, answer key and provider endpoints. A mismatch on a successful id
+stops the entire run before model calls or output changes. Changing concurrency is safe.
+
+For a different experiment, choose a new path such as `-o results-policy-b.jsonl`.
+Use `--no-resume` only if you intend to overwrite the output. Older rows trigger a warning
+and only the id and available profile name can be checked. Disjoint ids, custom client state,
+and changes behind an unchanged model alias cannot be checked. Protect result files as
+sensitive data, including hashes and drafts.
+
+After interruption, resume preserves the original bytes and separates the next result from
+an unfinished line. Downstream readers should skip malformed lines, including invalid UTF-8.
+Already joined records from older runs are not reconstructed.
+
 ## Container platforms
 
 Run the image with the environment variables above and the config file mounted at
 `/config/vetting.yaml`, or bake the file into your own image:
 
 ```dockerfile
-FROM ghcr.io/hichipli/vetting-python:0.2.1
+FROM ghcr.io/hichipli/vetting-python:0.2.2
 COPY vetting.yaml /config/vetting.yaml
 ```
 

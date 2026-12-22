@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "vetting-python"
-version = "0.2.1"
+version = "0.2.2"
 authors = [
     {name = "VETTING Research Team", email = "hli3@ufl.edu"},
 ]

@@ -37,6 +37,7 @@ This repository is the open-source reference implementation of the framework in 
 
 ## News
 
+- **2026-12** · v0.2.2: batch jobs recover from truncated logs and check for changed inputs and settings before skipping completed work.
 - **2026-12** · v0.2.1: an OpenAI-compatible server (`vetting-cli serve`), a Docker image, private deployment with a local model, and batch runs for research and university clusters. See [deployment](docs/deployment.md).
 - **2026-12** · v0.2.0: one-line API, fail-closed verification as in the paper, local models (Ollama), the VIABLE API, a new [Colab demo](https://colab.research.google.com/drive/1lOtFNP7WCgUhw_M6X2hr33zsCVg78QTm). See the [changelog](CHANGELOG.md).
 - **2026-07** · The paper is published (open access) in *Computers and Education: Artificial Intelligence*.
@@ -322,7 +323,11 @@ vetting-cli batch conversations.jsonl -o results.jsonl --config vetting.yaml --c
 ```
 
 Every result line records the reply, the verdict, each draft and reason, tokens and cost;
-re-running resumes after a time-out. On Slurm clusters, run the image with Apptainer and serve
+re-running resumes after a time-out. Keep a separate output file per experiment. Starting
+in 0.2.2, changing a completed request or its settings stops the run before any model calls.
+Older files have limited checks. See [resume behavior](docs/deployment.md#batch-files).
+
+On Slurm clusters, run the image with Apptainer and serve
 an open model with vLLM on the same node: see
 [`deploy/slurm/vetting-batch.sbatch`](deploy/slurm/vetting-batch.sbatch).
 

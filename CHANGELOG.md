@@ -5,6 +5,16 @@ All notable changes to the VETTING Python framework will be documented in this f
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.2] - 2026-12-21
+
+### Fixed
+- Batch resume separates new results from an unterminated line, even after a partial UTF-8 character.
+  It preserves earlier bytes and retries failed jobs.
+- A successful result now includes a `resume_key`. Reusing its id with changed input or settings
+  stops the batch before model calls. Older results still resume with a warning and a profile-name check.
+- Batch input and output cannot point to the same file, even with `--no-resume`.
+- The version helper preserves the Ruff, mypy and pytest settings in pyproject.toml.
+
 ## [0.2.1] - 2026-12-17
 
 Ways to run VETTING beyond a Python import: a server for any app, a Docker image, and batch
